@@ -24,8 +24,10 @@ Environment:
                     (default: /usr/local/lib/libtinyasr.so, the container path)
     MODEL_DIR       folder with the .tzf.gz model + silero_vad.onnx.gz
                     (default: /models, the container path)
-    ASR_MODEL_FILE  model file inside MODEL_DIR (default: fa.tzf.gz;
-                    use en-fa.tzf.gz for Persian+English in one model)
+    ASR_MODEL_FILE  model file inside MODEL_DIR
+                    (default: shenava-rizeh-v1.6.tzf, the Shenava Rizeh
+                    v1.6 Persian model; use en-fa.tzf.gz for
+                    Persian+English in one model)
     ASR_LANGUAGE    default language: fa (default) or en
     ASR_LANGUAGES   languages this model may serve, comma list
                     (default: fa; set fa,en with en-fa.tzf.gz)
@@ -78,7 +80,7 @@ LANGUAGES = {
     if lang.strip()
 }
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", "/models"))
-MODEL_FILE = os.environ.get("ASR_MODEL_FILE", "fa.tzf.gz")
+MODEL_FILE = os.environ.get("ASR_MODEL_FILE", "shenava-rizeh-v1.6.tzf")
 LIB_PATH = os.environ.get("TINYASR_LIB", "/usr/local/lib/libtinyasr.so")
 DEFAULT_PROMPT = os.environ.get("ASR_PROMPT", "").strip() or None
 

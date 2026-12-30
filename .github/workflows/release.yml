@@ -20,6 +20,7 @@ env:
   # tinyasr is built from this exact commit for every platform.
   # Bump it deliberately, after testing, not automatically.
   TINYASR_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+  SHENAVA_REVISION: ba40e475ebb59484ef5ffbfdd7cb030848525e34
   NDK_VERSION: r27d
 
 jobs:
@@ -75,10 +76,16 @@ jobs:
             /include/
             /Cargo.toml
             /LICENSE
-            /models/fa.tzf.gz
             /models/en-fa.tzf.gz
             /models/silero_vad.onnx.gz
           sparse-checkout-cone-mode: false
+
+      - name: Download the Shenava Rizeh v1.6 Persian model
+        shell: bash
+        run: |
+          curl -fsSL -o tinyasr-src/models/shenava-rizeh-v1.6.tzf \
+            "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/$SHENAVA_REVISION/shenava-rizeh-v1.6.tzf"
+          ls -lh tinyasr-src/models/
 
       - name: Add the Rust target
         shell: bash

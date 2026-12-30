@@ -6,7 +6,8 @@
 #              macos-arm64 | macos-x86_64 | android-aarch64
 #   version    release tag, e.g. v1.0.0
 #   library    built libtinyasr.so / libtinyasr.dylib / tinyasr.dll
-#   models-dir folder holding fa.tzf.gz, en-fa.tzf.gz, silero_vad.onnx.gz
+#   models-dir folder holding shenava-rizeh-v1.6.tzf, en-fa.tzf.gz,
+#              silero_vad.onnx.gz
 #
 # Creates dist/tinyasr-farsi-api-<version>-<platform>.tar.gz (zip on
 # Windows) plus a .sha256 checksum file next to it. The bundle is
@@ -24,7 +25,7 @@ name="tinyasr-farsi-api-${version}-${platform}"
 bundle="$root/dist/$name"
 
 [ -s "$library" ] || { echo "package-release: library missing: $library" >&2; exit 1; }
-for f in fa.tzf.gz en-fa.tzf.gz silero_vad.onnx.gz; do
+for f in shenava-rizeh-v1.6.tzf en-fa.tzf.gz silero_vad.onnx.gz; do
     [ -s "$models_dir/$f" ] || { echo "package-release: model missing: $models_dir/$f" >&2; exit 1; }
 done
 
@@ -34,7 +35,7 @@ mkdir -p "$bundle/lib" "$bundle/models"
 cp "$root/tinyasr_farsi_api.py" "$bundle/"
 cp "$root/README.md" "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$bundle/"
 cp "$library" "$bundle/lib/"
-cp "$models_dir/fa.tzf.gz" "$models_dir/en-fa.tzf.gz" \
+cp "$models_dir/shenava-rizeh-v1.6.tzf" "$models_dir/en-fa.tzf.gz" \
    "$models_dir/silero_vad.onnx.gz" "$bundle/models/"
 
 if [ "$platform" = "windows-x86_64" ]; then

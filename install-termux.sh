@@ -55,7 +55,7 @@ mkdir -p "$APP_DIR"
 tar -xzf "$tmp/$asset" -C "$APP_DIR" --strip-components=1
 
 [ -s "$APP_DIR/lib/libtinyasr.so" ] || die "bundle has no lib/libtinyasr.so"
-[ -s "$APP_DIR/models/fa.tzf.gz" ] || die "bundle has no models/fa.tzf.gz"
+[ -s "$APP_DIR/models/shenava-rizeh-v1.6.tzf" ] || die "bundle has no models/shenava-rizeh-v1.6.tzf"
 
 echo "==> Checking the library loads in Termux Python"
 python3 -c "import ctypes, sys; ctypes.CDLL(sys.argv[1])" \

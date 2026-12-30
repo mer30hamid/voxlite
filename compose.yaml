@@ -22,7 +22,7 @@ services:
       # See .env.example for what each setting does.
       ASR_HOST: "${ASR_HOST:-127.0.0.1}"
       ASR_PORT: "${ASR_PORT:-8767}"
-      ASR_MODEL_FILE: "${ASR_MODEL_FILE:-fa.tzf.gz}"
+      ASR_MODEL_FILE: "${ASR_MODEL_FILE:-shenava-rizeh-v1.6.tzf}"
       ASR_MODEL_ID: "${ASR_MODEL_ID:-tinyasr-fa}"
       ASR_LANGUAGE: "${ASR_LANGUAGE:-fa}"
       ASR_LANGUAGES: "${ASR_LANGUAGES:-fa}"

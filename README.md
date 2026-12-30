@@ -1,10 +1,14 @@
 # tinyasr-farsi-api
 
 An OpenAI-compatible Persian (Farsi) speech-to-text API server built on
-[tinyasr](https://github.com/dkaraush/tinyasr). It runs locally on your
-CPU. No cloud, no GPU, no API key, and the whole model is about 36 MB.
+[tinyasr](https://github.com/dkaraush/tinyasr), using the
+[Shenava Rizeh v1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
+Persian model (`shenava-rizeh-v1.6.tzf`) — a fine-tune of the tinyasr
+Persian model with much better poetry and literary Persian, on top of
+the same everyday-speech accuracy. It runs locally on your CPU. No
+cloud, no GPU, no API key, and the whole model is about 34 MB.
 
-The server loads the Persian tinyasr model once, keeps it in RAM, and
+The server loads the Shenava Rizeh model once, keeps it in RAM, and
 exposes one endpoint, `POST /v1/audio/transcriptions`. Any dictation
 client that can talk to that endpoint can use it, and the transcript is
 typed into the focused app by the client.
@@ -15,8 +19,8 @@ You speak (Persian)
         v
 +----------------------+   Audio (auto normalize)   +------------------+
 |  Dictation client    | -------------------------> | tinyasr-farsi-api|
-|  VocaLinux           |                            | tinyasr fa, INT4 |
-|  OpenWhispr          | <------------------------- | CPU, ~36 MB      |
+|  VocaLinux           |                            | Shenava Rizeh    |
+|  OpenWhispr          | <------------------------- | CPU, ~34 MB      |
 |  TapWisper, curl     |     {"text": "..."}        +------------------+
 +----------------------+
         |
@@ -33,8 +37,9 @@ unless you point a client at a LAN address yourself.
 
 - Persian dictation in any app, through VocaLinux or any
   OpenAI-compatible client
-- Tiny: the Persian model is ~34 MiB, the VAD model ~2 MB; no separate
-  model download in the container image, it is baked in
+- Tiny: the Shenava Rizeh v1.6 Persian model is ~34 MB, the VAD model
+  ~2 MB; no separate model download in the container image, it is
+  baked in
 - Fast on CPU: in testing, a 31.7-second Persian sample transcribed in
   about 1.1 seconds (RTF ~0.034) on a modest VM, and dictation felt
   instant on a desktop
@@ -100,12 +105,16 @@ cd tinyasr-farsi-api
 docker compose up -d --build
 ```
 
-With Podman, `podman compose up -d --build` works the same way.
+With Podman, use `podman-compose up -d --build`. Note that
+`podman compose` (with a space) may delegate to an installed
+`docker-compose`, which talks to the Docker socket and fails with a
+permission error on a Podman-only system; `podman-compose` (with a
+hyphen) is the native tool.
 
 The first build takes a few minutes: it compiles the tinyasr library
-from a pinned commit and fetches only the Persian, Persian+English and
-VAD models. Later starts are instant; the model loads in about half a
-second.
+from a pinned commit and fetches the Shenava Rizeh Persian model, the
+Persian+English model and the VAD model. Later starts are instant; the
+model loads in about half a second.
 
 Check that it is up:
 
@@ -177,13 +186,16 @@ Only needed if you want to build the library yourself; the release
 bundles above already contain it prebuilt for every platform.
 
 You need Python 3.11+, ffmpeg, and a Rust toolchain. Fetch only the
-Persian model and the VAD model, not the models for all 75 languages:
+VAD model, not the models for all 75 languages, and download the
+Shenava Rizeh v1.6 Persian model next to it:
 
 ```bash
 git clone --depth 1 --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.git
 cd tinyasr
 git sparse-checkout set --no-cone '/src/' '/include/' '/Cargo.toml' \
-  '/models/fa.tzf.gz' '/models/silero_vad.onnx.gz'
+  '/models/silero_vad.onnx.gz'
+curl -fsSL -o models/shenava-rizeh-v1.6.tzf \
+  https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/shenava-rizeh-v1.6.tzf
 cargo rustc --release --lib --features c-api --crate-type cdylib
 ```
 
@@ -241,7 +253,7 @@ ASR_MODEL_ID=tinyasr-fa-en
 ```
 
 and restart the container. No rebuild needed. For Persian-only
-dictation, the default `fa` model is the better choice.
+dictation, the default Shenava Rizeh model is the better choice.
 
 ## Configuration
 
@@ -253,7 +265,7 @@ at all, the defaults below are used.
 | --- | --- | --- |
 | `ASR_HOST` | `127.0.0.1` | Bind address (localhost only) |
 | `ASR_PORT` | `8767` | HTTP port |
-| `ASR_MODEL_FILE` | `fa.tzf.gz` | Model file: `fa.tzf.gz` or `en-fa.tzf.gz` |
+| `ASR_MODEL_FILE` | `shenava-rizeh-v1.6.tzf` | Model file: `shenava-rizeh-v1.6.tzf` or `en-fa.tzf.gz` |
 | `ASR_MODEL_ID` | `tinyasr-fa` | Model name clients see (a label) |
 | `ASR_LANGUAGE` | `fa` | Language when a request sends none |
 | `ASR_LANGUAGES` | `fa` | Languages the loaded model may serve |
@@ -316,8 +328,12 @@ Responses:
 
 ## Acknowledgements
 
+- [Shenava Rizeh v1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
+  by Reza2kn: the default Persian model (`shenava-rizeh-v1.6.tzf`),
+  GPL-3.0-or-later. A fine-tune of the tinyasr Persian model on Ganjoor
+  poetry recitation and everyday speech.
 - [tinyasr](https://github.com/dkaraush/tinyasr) by dkaraush: the
-  recognition engine and the quantized INT4 models, Apache-2.0. Also
+  recognition engine and the optional `en-fa` model, Apache-2.0. Also
   on Hugging Face as
   [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
   The models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0).
@@ -327,5 +343,7 @@ Responses:
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The bundled tinyasr library and models
-remain under their own licenses, listed above.
+MIT for this project's own code. See [LICENSE](LICENSE). The bundled
+Shenava Rizeh model is GPL-3.0-or-later and the tinyasr library and
+`en-fa` model remain under their own licenses, listed above and in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
