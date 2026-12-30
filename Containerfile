@@ -29,7 +29,7 @@ RUN git clone --filter=blob:none --sparse https://github.com/dkaraush/tinyasr.gi
     && git sparse-checkout set --no-cone '/src/' '/include/' '/Cargo.toml' \
         '/LICENSE' '/models/en-fa.tzf.gz' \
         '/models/silero_vad.onnx.gz' \
-    && curl -fsSL -o tinyasr/models/shenava-rizeh-v1.6.tzf \
+    && curl -fsSL -o models/shenava-rizeh-v1.6.tzf \
         "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/$SHENAVA_REVISION/shenava-rizeh-v1.6.tzf"
 
 WORKDIR /build/tinyasr
