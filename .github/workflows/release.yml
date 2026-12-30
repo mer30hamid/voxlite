@@ -1,0 +1,156 @@
+name: Release
+
+# Push a version tag (v1.0.0) and this builds the tinyasr library for
+# every platform, packages a self-contained bundle per platform
+# (server + library + models, no Rust needed by the user), and
+# publishes them as a GitHub Release with SHA256 checksums.
+# workflow_dispatch builds the same bundles as artifacts only,
+# without publishing a release, so the matrix can be tested first.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # tinyasr is built from this exact commit for every platform.
+  # Bump it deliberately, after testing, not automatically.
+  TINYASR_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+  NDK_VERSION: r27d
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            library: libtinyasr.so
+          - platform: linux-aarch64
+            os: ubuntu-24.04
+            target: aarch64-unknown-linux-gnu
+            library: libtinyasr.so
+            cross: linux-aarch64
+          - platform: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            library: tinyasr.dll
+          - platform: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            library: libtinyasr.dylib
+          - platform: macos-x86_64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            library: libtinyasr.dylib
+          # Android arm64: this is the Termux bundle. Built with the
+          # Android NDK (bionic libc), API 24, so the .so loads in
+          # Termux Python. A glibc build would not.
+          - platform: android-aarch64
+            os: ubuntu-24.04
+            target: aarch64-linux-android
+            library: libtinyasr.so
+            cross: android
+
+    steps:
+      - name: Check out tinyasr-farsi-api
+        uses: actions/checkout@v4
+
+      - name: Check out tinyasr at the pinned commit (sparse)
+        uses: actions/checkout@v4
+        with:
+          repository: dkaraush/tinyasr
+          ref: ${{ env.TINYASR_COMMIT }}
+          path: tinyasr-src
+          sparse-checkout: |
+            /src/
+            /include/
+            /Cargo.toml
+            /LICENSE
+            /models/fa.tzf.gz
+            /models/en-fa.tzf.gz
+            /models/silero_vad.onnx.gz
+          sparse-checkout-cone-mode: false
+
+      - name: Add the Rust target
+        shell: bash
+        run: rustup target add "${{ matrix.target }}"
+
+      - name: Install the aarch64 Linux cross linker
+        if: matrix.cross == 'linux-aarch64'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+
+      - name: Install the Android NDK
+        if: matrix.cross == 'android'
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ndk.zip" \
+            "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+          unzip -q -o "$RUNNER_TEMP/ndk.zip" \
+            "android-ndk-${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/*" \
+            "android-ndk-${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/*" \
+            "android-ndk-${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/*" \
+            -d "$RUNNER_TEMP"
+          NDK_BIN="$RUNNER_TEMP/android-ndk-${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$NDK_BIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Build libtinyasr for ${{ matrix.target }}
+        shell: bash
+        run: |
+          cargo rustc --release --lib --features c-api --crate-type cdylib \
+            --manifest-path tinyasr-src/Cargo.toml \
+            --target "${{ matrix.target }}"
+          ls -lh "tinyasr-src/target/${{ matrix.target }}/release/${{ matrix.library }}"
+
+      - name: Package the release bundle
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME}"
+          case "$version" in v*) ;; *) version="dev-${GITHUB_SHA::7}" ;; esac
+          bash scripts/package-release.sh \
+            "${{ matrix.platform }}" "$version" \
+            "tinyasr-src/target/${{ matrix.target }}/release/${{ matrix.library }}" \
+            "tinyasr-src/models"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-farsi-api-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all platform bundles
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release with bundles and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh dist/
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "tinyasr-farsi-api ${GITHUB_REF_NAME}" \
+            --generate-notes

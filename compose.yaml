@@ -1,0 +1,57 @@
+services:
+  tinyasr-farsi-api:
+    image: localhost/tinyasr-farsi-api:1.0
+    container_name: tinyasr-farsi-api
+
+    build:
+      context: .
+      dockerfile: Containerfile
+
+    restart: unless-stopped
+    init: true
+
+    # Host networking + binding to 127.0.0.1 (ASR_HOST below) keeps the
+    # server reachable only from this machine. The model and the library
+    # are baked into the image, so there are no volumes to configure.
+    network_mode: host
+
+    environment:
+      PYTHONUNBUFFERED: "1"
+      # Everything below is passed through to tinyasr_farsi_api.py.
+      # All of it is optional: .env only needs what you want to change.
+      # See .env.example for what each setting does.
+      ASR_HOST: "${ASR_HOST:-127.0.0.1}"
+      ASR_PORT: "${ASR_PORT:-8767}"
+      ASR_MODEL_FILE: "${ASR_MODEL_FILE:-fa.tzf.gz}"
+      ASR_MODEL_ID: "${ASR_MODEL_ID:-tinyasr-fa}"
+      ASR_LANGUAGE: "${ASR_LANGUAGE:-fa}"
+      ASR_LANGUAGES: "${ASR_LANGUAGES:-fa}"
+      ASR_THREADS: "${ASR_THREADS:-4}"
+      ASR_BEAM: "${ASR_BEAM:-0}"
+      ASR_PROMPT: "${ASR_PROMPT:-}"
+      ASR_MAX_UPLOAD_MB: "${ASR_MAX_UPLOAD_MB:-50}"
+      LOG_LEVEL: "${LOG_LEVEL:-INFO}"
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    read_only: true
+
+    tmpfs:
+      - /tmp:size=256m,noexec,nosuid
+
+    stop_grace_period: 10s
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${ASR_PORT:-8767}/', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
