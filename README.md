@@ -1,5 +1,146 @@
 # Voxlite
 
+[English](#english) | [فارسی](#fa)
+
+<a id="english"></a>
+
+## English
+
+A lightweight background speech-to-text engine with an
+OpenAI-compatible API. Dictation apps such as VocaLinux connect to
+it, and the model behind it can be swapped; it currently runs the
+Persian [Shenava Rizeh 1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
+model on the [tinyasr](https://github.com/dkaraush/tinyasr) engine.
+
+It is a single executable: the model is embedded in the program, no
+Python, ffmpeg or container needed. It runs on Linux and Windows,
+both on the desktop for dictation with apps such as VocaLinux and on
+a server.
+
+The user interface (settings page and tray menu) is available in
+Persian and English; Persian is the default and you can switch it in
+the settings page. Want another UI language? See
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+> Note: this server has no authentication. By default it listens
+> only on `127.0.0.1`. If you run it on a server, put your own
+> protective layer or reverse proxy in front of it.
+
+### Install
+
+From this repository's Releases page:
+
+- **Windows:** run the `...-windows-x86_64-setup.exe` file (for old
+  32-bit Windows, the `...-windows-x86-setup.exe` build). It installs
+  without admin rights and starts in the background when you sign in
+  to Windows. If SmartScreen warns: "More info", then "Run anyway".
+- **Linux (Ubuntu/Pop!_OS and the Debian family):** install the
+  `.deb` file:
+
+  ```bash
+  sudo apt install ./voxlite_*_amd64.deb
+  ```
+
+  It starts automatically when you log in (a systemd user service).
+  On a headless server the installer detects that and enables the
+  system service instead, so it runs from boot; its config is
+  `/etc/voxlite/config.toml` and its log is
+  `/var/lib/voxlite/voxlite.log`.
+- **Other Linux distributions:** unpack the tarball and run
+  `install.sh`; it is a per-user install and needs no admin rights.
+
+### Running
+
+The server comes up at `http://127.0.0.1:8767`. In your dictation
+app's settings, use that as the server address and `voxlite-fa` as
+the model name.
+
+### API
+
+- `GET /` health check
+- `GET /v1/models` model list
+- `POST /v1/audio/transcriptions` a WAV file as multipart; optional
+  fields: `language` (fa or fa-IR), `prompt` for special words, and
+  `response_format` with `json`, `text` or `verbose_json`
+
+Input is WAV only, but any WAV is accepted: any sample rate, mono or
+stereo, 16/24/32-bit or float; conversion to 16 kHz mono happens
+inside the program.
+
+### Tray icon and graphical settings
+
+On the desktop, Voxlite has a tray icon (it starts by itself when
+you log in). Choose "Settings" from its menu to open the settings
+page in your browser: `http://127.0.0.1:8767/settings`
+
+The settings page only opens from this computer itself. Saving
+restarts Voxlite automatically and the page comes back by itself.
+The settings page also has a microphone dictation test, a help
+section explaining how to connect dictation apps (VocaLinux,
+OpenWhispr, TapWisper and any OpenAI-compatible app), and the UI
+language switch (Persian/English).
+
+### Adding another language
+
+Persian is built into the program. For another language, download
+that language's model file from the
+[tinyasr repository](https://github.com/dkaraush/tinyasr) (it has
+ready models for 75 languages) or any compatible model you find,
+then in the settings page, under "Languages", specify the model's
+language and choose the file. The program validates and installs
+the model. In your dictation app, set the language with the
+`language` field, e.g. `en` for English.
+
+Multi-language models work too: specify all their languages, joined
+with hyphens exactly as in the model file name, e.g. `en-fa` or
+`ta-te-kn-ml`. The model then serves each of its languages.
+
+### Text configuration
+
+The config file:
+
+- Linux: `~/.config/voxlite/config.toml`
+- Windows: `%APPDATA%\voxlite\config.toml`
+
+```toml
+host = "127.0.0.1"
+port = 8767
+log_level = "info"   # info | debug | off
+threads = 4
+beam = 4
+prompt = ""
+```
+
+All of these can also be changed with command-line options; see
+`--help`. Log level `off` means no log is written. The log file has
+a size cap and rotates by itself.
+
+If one instance of the program is already running, a second instance
+notices and exits.
+
+### Building from source
+
+You need Rust:
+
+```bash
+bash scripts/fetch-models.sh
+cargo build --release
+```
+
+The models are embedded into the executable at build time.
+
+### License
+
+This project's code is MIT. The Shenava Rizeh model is
+GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+<a id="fa"></a>
+
+## فارسی
+
 موتور سبک و پس‌زمینه‌ی تبدیل گفتار به متن، با API سازگار با OpenAI.
 برنامه‌های دیکته مثل VocaLinux به آن وصل می‌شوند و مدل پشت آن قابل
 تعویض است؛ در حال حاضر مدل فارسی
@@ -10,11 +151,16 @@
 کانتینر لازم نیست. روی لینوکس و ویندوز اجرا می‌شود، هم روی دسکتاپ برای
 دیکته با برنامه‌هایی مثل VocaLinux، هم روی سرور.
 
+رابط کاربری برنامه (صفحه‌ی تنظیمات و منوی سینی) به فارسی و انگلیسی
+است؛ پیش‌فرض فارسی است و از صفحه‌ی تنظیمات می‌توانید عوضش کنید.
+زبان دیگری برای رابط می‌خواهید؟ [CONTRIBUTING.md](CONTRIBUTING.md)
+را ببینید.
+
 > توجه: این سرور احراز هویت ندارد. پیش‌فرض فقط روی `127.0.0.1` گوش
 > می‌دهد. اگر روی سرور اجراش می‌کنید، خودتان جلویش لایه‌ی محافظتی یا
 > ریورس‌پروکسی بگذارید.
 
-## نصب
+### نصب
 
 از صفحه‌ی Releases همین مخزن:
 
@@ -37,12 +183,12 @@
 - **بقیه‌ی توزیع‌های لینوکس:** tarball را باز کنید و `install.sh` را
   اجرا کنید؛ نصب کاربری است و ادمین نمی‌خواهد.
 
-## اجرا
+### اجرا
 
 سرور روی `http://127.0.0.1:8767` بالا می‌آید. در تنظیمات برنامه‌ی
 دیکته، آدرس سرور را همین و نام مدل را `voxlite-fa` بگذارید.
 
-## API
+### API
 
 - `GET /` بررسی سلامت
 - `GET /v1/models` فهرست مدل
@@ -55,16 +201,19 @@
 یا استریو، ۱۶/۲۴/۳۲ بیت یا فلوت؛ تبدیل به ۱۶ کیلوهرتز مونو داخل
 برنامه انجام می‌شود.
 
-## آیکن سینی و تنظیمات گرافیکی
+### آیکن سینی و تنظیمات گرافیکی
 
 روی دسکتاپ، Voxlite آیکن سینی دارد (موقع ورود به سیستم خودش اجرا
 می‌شود). از منوی آن «تنظیمات» را بزنید تا صفحه‌ی تنظیمات در مرورگر
 باز شود: `http://127.0.0.1:8767/settings`
 
-صفحه‌ی تنظیمات فقط از خود همین کامپیوتر باز می‌شود. تغییرات بعد از
-راه‌اندازی مجدد Voxlite اعمال می‌شوند.
+صفحه‌ی تنظیمات فقط از خود همین کامپیوتر باز می‌شود. با ذخیره کردن،
+Voxlite خودش راه‌اندازی مجدد می‌شود و صفحه خودش برمی‌گردد. صفحه‌ی
+تنظیمات تست دیکته با میکروفون، بخش راهنمای اتصال برنامه‌های دیکته
+(VocaLinux و OpenWhispr و TapWisper و هر برنامه‌ی سازگار با OpenAI)
+و انتخاب زبان رابط کاربری (فارسی/انگلیسی) را هم دارد.
 
-## افزودن زبان دیگر
+### افزودن زبان دیگر
 
 فارسی داخل برنامه است. برای زبان دیگر، فایل مدل آن زبان را از
 [مخزن tinyasr](https://github.com/dkaraush/tinyasr) دانلود کنید
@@ -73,7 +222,11 @@
 را انتخاب کنید. برنامه مدل را بررسی و نصب می‌کند. در برنامه‌ی دیکته
 زبان را با فیلد `language` مشخص کنید، مثلاً `en` برای انگلیسی.
 
-## تنظیمات متنی
+مدل‌های چندزبانه هم کار می‌کنند: همه‌ی زبان‌هایشان را با خط تیره
+جدا کنید، دقیقاً همان‌طور که در اسم فایل مدل است، مثلاً `en-fa` یا
+`ta-te-kn-ml`. مدل هر کدام از زبان‌هایش را سرویس می‌دهد.
+
+### تنظیمات متنی
 
 فایل تنظیمات:
 
@@ -96,7 +249,7 @@ prompt = ""
 اگر یک نمونه از برنامه در حال اجرا باشد، نمونه‌ی دوم خودش متوجه
 می‌شود و بسته می‌شود.
 
-## ساخت از سورس
+### ساخت از سورس
 
 به Rust نیاز دارید:
 
@@ -107,7 +260,7 @@ cargo build --release
 
 مدل‌ها موقع ساخت داخل فایل اجرایی قرار می‌گیرند.
 
-## لایسنس
+### لایسنس
 
 کد این پروژه MIT است. مدل شنوا ریزه GPL-3.0-or-later و کتابخانه‌ی
 tinyasr آپاچی ۲٫۰ است؛ جزئیات در

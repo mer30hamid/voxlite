@@ -12,6 +12,7 @@
 //!   voxlite --help | --version
 
 mod config;
+mod i18n;
 mod log;
 mod server;
 #[cfg(feature = "ui")]

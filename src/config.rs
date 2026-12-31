@@ -53,6 +53,7 @@ pub struct Config {
     pub max_upload_mb: usize,
     pub config_path: Option<PathBuf>,
     pub default_language: String,
+    pub ui_language: String,
 }
 
 impl Default for Config {
@@ -68,6 +69,7 @@ impl Default for Config {
             max_upload_mb: 50,
             config_path: None,
             default_language: "fa".into(),
+            ui_language: "fa".into(),
         }
     }
 }
@@ -156,6 +158,7 @@ pub fn apply_file(cfg: &mut Config, text: &str) -> Result<(), String> {
             "beam" => cfg.beam = value.parse().map_err(|_| format!("config line {}: bad beam", i + 1))?,
             "prompt" => cfg.prompt = unquote(value),
             "default_language" => cfg.default_language = unquote(value),
+            "ui_language" => cfg.ui_language = unquote(value),
             "max_upload_mb" => {
                 cfg.max_upload_mb = value
                     .parse()
@@ -198,14 +201,14 @@ mod tests {
 /// Serialize back to the `key = value` file format.
 pub fn to_file_text(cfg: &Config) -> String {
     format!(
-        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\n",
+        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\n",
         cfg.host,
         cfg.port,
         cfg.log_level.as_str(),
         cfg.threads,
         cfg.beam,
         cfg.prompt.replace('\\', "\\\\").replace('"', "\\\""),
-        cfg.default_language,
+        cfg.default_language, cfg.ui_language,
     )
 }
 

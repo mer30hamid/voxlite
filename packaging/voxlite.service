@@ -1,6 +1,8 @@
 [Unit]
 Description=Voxlite (Persian speech-to-text)
 After=network.target
+# Settings saves restart the app; never rate-limit that.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/voxlite

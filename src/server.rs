@@ -319,11 +319,15 @@ fn settings_page(cfg: &Config, notice: Option<&str>, uptime_secs: u64, langs: &[
         let sel = if *l == cfg.default_language { " selected" } else { "" };
         format!("<option value=\"{l}\"{sel}>{}</option>", lang_name(l))
     }).collect();
+    let ui_lang_html: String = crate::i18n::LANGUAGES.iter().map(|(c, n)| {
+        let sel = if *c == cfg.ui_language { " selected" } else { "" };
+        format!("<option value=\"{c}\"{sel}>{} {n}</option>", if *c == "en" { "🇬🇧" } else { "🇮🇷" })
+    }).collect();
     format!(
         r#"<!doctype html>
-<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<html lang="{page_lang}" dir="{page_dir}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تنظیمات Voxlite</title>
+<title>{s_title}</title>
 <style>
 body{{font-family:system-ui,sans-serif;max-width:520px;margin:2rem auto;padding:0 1rem;line-height:1.9;color:#1a1a1a}}
 h1{{display:flex;align-items:center;gap:.6rem}}
@@ -343,128 +347,75 @@ code{{background:#f0f0f0;padding:.1rem .4rem;border-radius:.3rem;direction:ltr;d
 .notice{{background:#e6f4ea;padding:.5rem 1rem;border-radius:.5rem}}
 small{{color:#666}}
 #result{{white-space:pre-wrap;background:#f6f6f6;border-radius:.5rem;padding:.8rem;min-height:2.5rem}}
+.langbar{{display:flex;align-items:center;gap:.8rem;margin:.5rem 0 1rem}}
+.langbar label{{margin:0;white-space:nowrap}}
+.langbar select{{width:auto}}
 .rec{{background:#d33!important;border-color:#d33!important}}
 </style></head><body>
 <h1><span class="dot"></span> Voxlite</h1>
+<form method="post" action="/settings" class="langbar">
+<label>🌐 زبان رابط کاربری (Select language)</label>
+<select name="ui_language" onchange="this.form.submit()">{ui_lang_html}</select>
+</form>
 <div class="card">
-<b>سرور بالاست و حالش خوبه</b><br>
-مدل: voxlite-fa (شنوا ریزه ۱٫۶) · پورت: {port} · مدت روشن بودن: {uptime}
+<b>{s_server_ok}</b><br>
+{s_model_line} {port} {s_uptime} {uptime}
 </div>
 <div class="card">
-<h2>تست دیکته</h2>
-<p>دکمه رو بزن، حرف بزن، دوباره بزن تا متن رو ببینی. نیازی به هیچ برنامه‌ی دیگه‌ای نیست.</p>
-<label>زبان تست</label>
+<h2>{s_test_title}</h2>
+<p>{s_test_desc}</p>
+<label>{s_test_lang}</label>
 <select id="testLang">{test_lang_html}</select>
-<button id="recBtn" type="button">🎙 شروع ضبط</button>
-<p id="status"><small>آماده‌ام.</small></p>
+<button id="recBtn" type="button">{s_rec_start}</button>
+<p id="status"><small>{s_ready}</small></p>
 <div id="result"></div>
 </div>
 {notice_html}
 <div class="card">
-<h2>زبان‌ها</h2>
-<p>زبان‌های نصب‌شده:</p>
+<h2>{s_langs_title}</h2>
+<p>{s_installed}</p>
 <ul>{installed_html}</ul>
 <form method="post" action="/settings/model/add" enctype="multipart/form-data">
-<label>افزودن مدل زبان دیگر</label>
-<p><small>فایل مدل زبان موردنظرت را از <a href="https://github.com/dkaraush/tinyasr">مخزن tinyasr</a> دانلود کن (مدل آماده‌ی ۷۵ زبان دارد)، یا هر مدل سازگار دیگری که پیدا کردی. بعد اینجا زبانش را مشخص کن و فایل را انتخاب کن؛ بقیه‌اش با من.</small></p>
-<label>کد زبان مدل</label>
-<input name="language" id="langValue" placeholder="مثلاً en یا en-fa یا ta-te-kn-ml" required>
-<small>کد زبان‌ها را با خط تیره جدا کن، دقیقاً همان‌طور که روی اسم فایل مدل است. صحت کد با خودت است. یا از برچسب‌های زیر انتخاب کن تا خودم برایت بنویسم:</small>
+<label>{s_add_model}</label>
+<p><small>{s_add_desc} <a href="https://github.com/dkaraush/tinyasr">{s_add_desc2}</a> {s_add_desc3}</small></p>
+<label>{s_lang_code}</label>
+<input name="language" id="langValue" placeholder="{s_lang_code_ph}" required>
+<small>{s_lang_code_help}</small>
 <div class="chips" id="langChips">{chips_html}</div>
 <input type="file" name="file" accept=".tzf,.gz" required>
-<button type="submit">نصب مدل</button>
+<button type="submit">{s_install_model}</button>
 </form>
 </div>
 <form method="post" action="/settings">
-<label>آدرس گوش دادن (host)</label>
+<label>{s_host}</label>
 <input name="host" value="{host}">
-<small>پیش‌فرض 127.0.0.1 است. 0.0.0.0 یعنی دسترسی از شبکه؛ احراز هویت ندارد، مراقب باشید.</small>
-<label>پورت</label>
+<small>{s_host_help}</small>
+<label>{s_port}</label>
 <input name="port" type="number" min="1" max="65535" value="{port}">
-<label>سطح لاگ</label>
+<label>{s_log_level}</label>
 <select name="log_level">
-<option value="info"{sel_info}>info — معمولی</option>
-<option value="debug"{sel_debug}>debug — جزئیات بیشتر</option>
-<option value="off"{sel_off}>off — بدون لاگ</option>
+<option value="info"{sel_info}>{s_log_info}</option>
+<option value="debug"{sel_debug}>{s_log_debug}</option>
+<option value="off"{sel_off}>{s_log_off}</option>
 </select>
-<label>تعداد ترد پردازش</label>
+<label>{s_threads}</label>
 <input name="threads" type="number" min="1" max="64" value="{threads}">
-<label>عرض بیم (beam)</label>
+<label>{s_beam}</label>
 <input name="beam" type="number" min="1" max="16" value="{beam}">
-<label>کلمات خاص (prompt)</label>
+<label>{s_prompt}</label>
 <input name="prompt" value="{prompt}">
-<small>اسم‌ها و کلمات خاصی که زیاد می‌گویی را با فاصله یا ویرگول جدا کن، مثلاً: ذاکر، وکالینوکس، شنوا. مدل را به شنیدن همین‌ها حساس می‌کند.</small>
-<label>زبان پیش‌فرض</label>
+<small>{s_prompt_help}</small>
+<label>{s_default_lang}</label>
 <select name="default_language">{default_lang_html}</select>
-<small>وقتی برنامه‌ی دیکته زبان مشخص نمی‌کند، این زبان استفاده می‌شود.</small>
-<button type="submit">ذخیره تنظیمات</button>
+<small>{s_default_lang_help}</small>
+<button type="submit">{s_save}</button>
 </form>
-<p><small>با زدن ذخیره، Voxlite خودش راه‌اندازی مجدد می‌شود و این صفحه برمی‌گردد.</small></p>
+<p><small>{s_save_note}</small></p>
 
-<h2>راهنما</h2>
-<details>
-<summary>Voxlite چیه؟ چطور کار می‌کنه؟</summary>
-<p>Voxlite موتور تبدیل گفتار فارسی به متنه که ساکت در پس‌زمینه‌ی کامپیوترت اجرا می‌شه. خودش تایپ نمی‌کنه؛ برنامه‌ی دیکته صدات رو برای Voxlite می‌فرسته، Voxlite متن رو برمی‌گردونه و برنامه‌ی دیکته اون رو تایپ می‌کنه. همه‌چیز روی کامپیوتر خودته، صدات به اینترنت نمی‌ره.</p>
-</details>
-<details>
-<summary>اتصال VocaLinux (لینوکس)</summary>
-<ol>
-<li>تنظیمات VocaLinux رو باز کن و موتور تشخیص رو بذار روی <b>Remote API</b>.</li>
-<li>آدرس سرور: <code>http://127.0.0.1:{port}</code></li>
-<li>مسیر (Endpoint): <code>/v1/audio/transcriptions</code></li>
-<li>نام مدل: <code>voxlite-fa</code></li>
-<li>ذخیره کن، کلید دیکته رو نگه دار، فارسی حرف بزن، رها کن. متن تایپ می‌شه.</li>
-</ol>
-</details>
-<details>
-<summary>اتصال OpenWhispr (ویندوز، مک، لینوکس)</summary>
-<ol>
-<li>برو به <b>Settings → Speech-to-Text / Transcription</b>.</li>
-<li>ارائه‌دهنده رو بذار روی <b>OpenAI (BYOK)</b>. نه Local Whisper، نه NVIDIA.</li>
-<li>آدرس پایه (Base URL): <code>http://127.0.0.1:{port}/v1</code></li>
-<li>نام مدل: <code>voxlite-fa</code></li>
-<li>کلید API رو خالی بذار یا یه چیز الکی مثل <code>sk-local</code> بنویس؛ Voxlite کلید چک نمی‌کنه.</li>
-<li>ذخیره کن و با میانبر دیکته حرف بزن.</li>
-</ol>
-</details>
-<details>
-<summary>اتصال TapWisper (ویندوز، مک)</summary>
-<ol>
-<li>در تنظیمات TapWisper گزینه‌ی <b>self-hosted endpoint</b> رو انتخاب کن.</li>
-<li>آدرس: <code>http://127.0.0.1:{port}/v1</code></li>
-<li>نام مدل: <code>voxlite-fa</code> و کلید API خالی یا الکی.</li>
-<li>ذخیره کن و دیکته کن.</li>
-</ol>
-</details>
-<details>
-<summary>برنامه‌های دیگه چطور؟</summary>
-<p>هر برنامه‌ای که API سازگار با OpenAI داشته باشه با همین تنظیمات وصل می‌شه: آدرس <code>http://127.0.0.1:{port}/v1</code>، مدل <code>voxlite-fa</code>، کلید خالی یا الکی.</p>
-</details>
-<details>
-<summary>هر تنظیم یعنی چی؟</summary>
-<ul>
-<li><b>آدرس گوش دادن (host):</b> پیش‌فرض <code>127.0.0.1</code> یعنی فقط خود این کامپیوتر. دستش نزن مگر بدونی چیکار می‌کنی.</li>
-<li><b>پورت:</b> شماره‌ی درِ ورود سرور، پیش‌فرض 8767. فقط وقتی عوضش کن که با برنامه‌ی دیگه‌ای تداخل داشته باشه؛ بعدش باید پورت جدید رو در برنامه‌ی دیکته هم عوض کنی.</li>
-<li><b>سطح لاگ:</b> چقدر Voxlite از کارش یادداشت برداره. <code>off</code> یعنی هیچی.</li>
-<li><b>تعداد ترد:</b> چند هسته‌ی پردازنده برای رونویسی کار کنن. بیشتر یعنی سریع‌تر ولی مصرف بیشتر.</li>
-<li><b>عرض بیم:</b> دقت در برابر سرعت. پیش‌فرض ۴ خوبه.</li>
-<li><b>کلمات خاص:</b> اسم‌ها و کلماتی که زیاد می‌گی و اشتباه شنیده می‌شن رو اینجا بنویس تا بهتر بشنوه.</li>
-</ul>
-</details>
-<details>
-<summary>اگه کار نکرد چیکار کنم؟</summary>
-<ul>
-<li><b>این صفحه باز نمی‌شه:</b> یعنی سرور بالا نیست. روی آیکن Voxlite در لیست برنامه‌ها کلیک کن؛ خودش سرور رو بالا میاره و صفحه رو باز می‌کنه.</li>
-<li><b>تست دیکته صدا نمی‌گیره:</b> مرورگر اجازه‌ی میکروفون می‌خواد. وقتی پرسید «اجازه می‌دم» رو بزن. اگه قبلاً ردش کردی، از تنظیمات سایت در مرورگر اجازه رو برگردون.</li>
-<li><b>برنامه‌ی دیکته وصل نمی‌شه:</b> آدرس و پورت رو با همین صفحه مقایسه کن؛ مخصوصاً اگه پورت رو عوض کردی، در برنامه‌ی دیکته هم باید عوض بشه.</li>
-<li><b>پورت اشغاله:</b> یعنی برنامه‌ی دیگه‌ای از اون پورت استفاده می‌کنه. یه پورت دیگه انتخاب کن، مثلاً 8770.</li>
-</ul>
-<p>مشکلت حل نشد؟ در <a href="https://github.com/mer30hamid/voxlite/issues">گیت‌هاب Voxlite</a> گزارشش کن.</p>
-</details>
-
+{help_html}
 <script>
 const noticeEl=document.getElementById('notice');
-if(noticeEl&&noticeEl.textContent.includes('راه‌اندازی مجدد')){{
+if(noticeEl&&noticeEl.textContent.includes('{s_restarting}')){{
   const target='http://127.0.0.1:'+noticeEl.dataset.port;
   const poll=setInterval(async()=>{{try{{await fetch(target+'/',{{mode:'no-cors'}});clearInterval(poll);location.href=target+'/settings';}}catch(e){{}}}},700);
 }}
@@ -508,8 +459,8 @@ btn.onclick=async()=>{{
     recorder.ondataavailable=e=>chunks.push(e.data);
     recorder.onstop=async()=>{{
       stream.getTracks().forEach(t=>t.stop());
-      btn.textContent='🎙 شروع ضبط';btn.classList.remove('rec');btn.disabled=true;
-      st.textContent='دارم رونویسی می‌کنم…';
+      btn.textContent='{s_rec_start}';btn.classList.remove('rec');btn.disabled=true;
+      st.textContent='{s_transcribing}';
       try{{
         const raw=await new Blob(chunks).arrayBuffer();
         const ctx=new (window.AudioContext||window.webkitAudioContext)();
@@ -520,14 +471,14 @@ btn.onclick=async()=>{{
         const r=await fetch('/v1/audio/transcriptions',{{method:'POST',body:form}});
         const j=await r.json();
         res.textContent=j.text||JSON.stringify(j);
-        st.textContent='تمام شد.';
-      }}catch(e){{st.textContent='خطا: '+e.message;}}
+        st.textContent='{s_done}';
+      }}catch(e){{st.textContent='{s_error}'+e.message;}}
       btn.disabled=false;
     }};
     recorder.start();
-    btn.textContent='⏹ پایان ضبط';btn.classList.add('rec');
-    st.textContent='دارم گوش می‌دم، حرف بزن…';
-  }}catch(e){{st.textContent='دسترسی به میکروفون داده نشد: '+e.message;}}
+    btn.textContent='{s_rec_stop}';btn.classList.add('rec');
+    st.textContent='{s_listening}';
+  }}catch(e){{st.textContent='{s_mic_denied}'+e.message;}}
 }};
 </script>
 </body></html>"#,
@@ -544,6 +495,51 @@ btn.onclick=async()=>{{
         chips_html = chips_html,
         test_lang_html = test_lang_html,
         default_lang_html = default_lang_html,
+        s_title = crate::i18n::t(&cfg.ui_language, "title"),
+        s_server_ok = crate::i18n::t(&cfg.ui_language, "server_ok"),
+        s_model_line = crate::i18n::t(&cfg.ui_language, "model_line"),
+        s_uptime = crate::i18n::t(&cfg.ui_language, "uptime"),
+        s_test_title = crate::i18n::t(&cfg.ui_language, "test_title"),
+        s_test_desc = crate::i18n::t(&cfg.ui_language, "test_desc"),
+        s_test_lang = crate::i18n::t(&cfg.ui_language, "test_lang"),
+        s_rec_start = crate::i18n::t(&cfg.ui_language, "rec_start"),
+        s_ready = crate::i18n::t(&cfg.ui_language, "ready"),
+        s_langs_title = crate::i18n::t(&cfg.ui_language, "langs_title"),
+        s_installed = crate::i18n::t(&cfg.ui_language, "installed"),
+        s_add_model = crate::i18n::t(&cfg.ui_language, "add_model"),
+        s_add_desc = crate::i18n::t(&cfg.ui_language, "add_desc"),
+        s_add_desc2 = crate::i18n::t(&cfg.ui_language, "add_desc2"),
+        s_add_desc3 = crate::i18n::t(&cfg.ui_language, "add_desc3"),
+        s_lang_code = crate::i18n::t(&cfg.ui_language, "lang_code"),
+        s_lang_code_ph = crate::i18n::t(&cfg.ui_language, "lang_code_ph"),
+        s_lang_code_help = crate::i18n::t(&cfg.ui_language, "lang_code_help"),
+        s_install_model = crate::i18n::t(&cfg.ui_language, "install_model"),
+        s_host = crate::i18n::t(&cfg.ui_language, "host"),
+        s_host_help = crate::i18n::t(&cfg.ui_language, "host_help"),
+        s_port = crate::i18n::t(&cfg.ui_language, "port"),
+        s_log_level = crate::i18n::t(&cfg.ui_language, "log_level"),
+        s_log_info = crate::i18n::t(&cfg.ui_language, "log_info"),
+        s_log_debug = crate::i18n::t(&cfg.ui_language, "log_debug"),
+        s_log_off = crate::i18n::t(&cfg.ui_language, "log_off"),
+        s_threads = crate::i18n::t(&cfg.ui_language, "threads"),
+        s_beam = crate::i18n::t(&cfg.ui_language, "beam"),
+        s_prompt = crate::i18n::t(&cfg.ui_language, "prompt"),
+        s_prompt_help = crate::i18n::t(&cfg.ui_language, "prompt_help"),
+        s_default_lang = crate::i18n::t(&cfg.ui_language, "default_lang"),
+        s_default_lang_help = crate::i18n::t(&cfg.ui_language, "default_lang_help"),
+        s_save = crate::i18n::t(&cfg.ui_language, "save"),
+        s_save_note = crate::i18n::t(&cfg.ui_language, "save_note"),
+        s_transcribing = crate::i18n::t(&cfg.ui_language, "transcribing"),
+        s_done = crate::i18n::t(&cfg.ui_language, "done"),
+        s_error = crate::i18n::t(&cfg.ui_language, "error"),
+        s_rec_stop = crate::i18n::t(&cfg.ui_language, "rec_stop"),
+        s_listening = crate::i18n::t(&cfg.ui_language, "listening"),
+        s_mic_denied = crate::i18n::t(&cfg.ui_language, "mic_denied"),
+        s_restarting = crate::i18n::t(&cfg.ui_language, "restarting"),
+        ui_lang_html = ui_lang_html,
+        help_html = crate::i18n::t(&cfg.ui_language, "help_html").replace("{port}", &cfg.port.to_string()),
+        page_lang = cfg.ui_language,
+        page_dir = if cfg.ui_language=="en" {"ltr"} else {"rtl"},
     )
 }
 
@@ -631,7 +627,7 @@ fn handle_settings_save(app: &App, mut req: Request) {
             "host" if !v.trim().is_empty() => cfg.host = v.trim().to_string(),
             "port" => match v.parse::<u16>() {
                 Ok(p) if p > 0 => cfg.port = p,
-                _ => return handle_settings(app, req, Some("پورت نامعتبر است.")),
+                _ => return handle_settings(app, req, Some("{s_port} نامعتبر است.")),
             },
             "log_level" => {
                 if let Some(l) = LogLevel::parse(&v) {
@@ -650,6 +646,11 @@ fn handle_settings_save(app: &App, mut req: Request) {
             }
             "prompt" => cfg.prompt = v,
             "default_language" => cfg.default_language = normalize_lang(&v, "fa"),
+            "ui_language" => {
+                if crate::i18n::LANGUAGES.iter().any(|(c, _)| *c == v) {
+                    cfg.ui_language = v.clone();
+                }
+            }
             _ => {}
         }
     }
@@ -736,7 +737,7 @@ fn handle_model_add(app: &App, mut req: Request) {
         have.sort_unstable();
         have == wanted
     }) {
-        return handle_settings(app, req, Some("مدلی با همین زبان‌ها قبلاً نصب شده است."));
+        return handle_settings(app, req, Some("مدلی با همین {s_langs_title} قبلاً نصب شده است."));
     }
     // Validate before installing: it must load as a tinyasr model.
     if let Err(e) = tinyasr::Models::load(tinyasr::Files { asr: &bytes, vad: crate::VAD }) {

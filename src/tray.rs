@@ -156,14 +156,14 @@ mod linux {
             use ksni::menu::*;
             vec![
                 StandardItem {
-                    label: "تنظیمات Voxlite".into(),
+                    label: crate::i18n::t(&self.cfg.ui_language, "tray_settings"),
                     activate: Box::new(|this: &mut Self, _| open_settings(&this.cfg)),
                     ..Default::default()
                 }
                 .into(),
                 MenuItem::Separator,
                 StandardItem {
-                    label: "خروج از آیکن سینی".into(),
+                    label: crate::i18n::t(&self.cfg.ui_language, "tray_quit"),
                     activate: Box::new(|_, _| std::process::exit(0)),
                     ..Default::default()
                 }
@@ -194,8 +194,8 @@ mod windows {
     pub fn run(cfg: Config) -> Result<(), String> {
         let cfg = ensure_server(&cfg);
         let menu = Menu::new();
-        let settings_item = MenuItem::new("تنظیمات Voxlite", true, None);
-        let quit_item = MenuItem::new("خروج از آیکن سینی", true, None);
+        let settings_item = MenuItem::new(&crate::i18n::t(&cfg.ui_language, "tray_settings"), true, None);
+        let quit_item = MenuItem::new(&crate::i18n::t(&cfg.ui_language, "tray_quit"), true, None);
         menu.append_items(&[
             &settings_item,
             &PredefinedMenuItem::separator(),
