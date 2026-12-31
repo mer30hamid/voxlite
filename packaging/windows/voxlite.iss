@@ -30,23 +30,32 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 UninstallDisplayName=voxlite
+SetupIconFile=voxlite.ico
 
 [Files]
 Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "voxlite.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Voxlite"; Filename: "{app}\voxlite.exe"; Parameters: "--settings"; IconFilename: "{app}\voxlite.ico"; Comment: "تنظیمات Voxlite"
+Name: "{autodesktop}\Voxlite"; Filename: "{app}\voxlite.exe"; Parameters: "--settings"; IconFilename: "{app}\voxlite.ico"; Comment: "تنظیمات Voxlite"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "ساختن آیکن روی دسکتاپ"; Flags: unchecked
 
 [Registry]
 ; Autostart at login, hidden in the background.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; \
   ValueType: string; ValueName: "voxlite"; \
-  ValueData: """{app}\voxlite.exe"" --background"; \
+  ValueData: """{app}\voxlite.exe"" --tray"; \
   Flags: uninsdeletevalue
 
 [Run]
 ; Start it right away (hidden); single-instance guard makes this safe
 ; even if an older copy is still running on the port.
-Filename: "{app}\voxlite.exe"; Parameters: "--background"; \
+Filename: "{app}\voxlite.exe"; Parameters: "--tray"; \
   Flags: nowait runhidden; Description: "Start voxlite"
 
 [UninstallRun]

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Voxlite
+Comment=Voxlite tray icon
+Exec=voxlite --tray
+Icon=voxlite
+Terminal=false
+X-GNOME-Autostart-enabled=true

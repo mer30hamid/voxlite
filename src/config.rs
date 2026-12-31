@@ -23,6 +23,14 @@ pub enum LogLevel {
 }
 
 impl LogLevel {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            LogLevel::Off => "off",
+            LogLevel::Info => "info",
+            LogLevel::Debug => "debug",
+        }
+    }
+
     pub fn parse(s: &str) -> Option<LogLevel> {
         match s.trim().to_ascii_lowercase().as_str() {
             "off" | "none" => Some(LogLevel::Off),
@@ -43,6 +51,7 @@ pub struct Config {
     pub beam: usize,
     pub prompt: String,
     pub max_upload_mb: usize,
+    pub config_path: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -56,6 +65,7 @@ impl Default for Config {
             beam: 4,
             prompt: String::new(),
             max_upload_mb: 50,
+            config_path: None,
         }
     }
 }
@@ -180,4 +190,54 @@ mod tests {
         assert_eq!(cfg.log_level, LogLevel::Off);
         assert!(cfg.log_file.is_none());
     }
+}
+
+/// Serialize back to the `key = value` file format.
+pub fn to_file_text(cfg: &Config) -> String {
+    format!(
+        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\n",
+        cfg.host,
+        cfg.port,
+        cfg.log_level.as_str(),
+        cfg.threads,
+        cfg.beam,
+        cfg.prompt.replace('\\', "\\\\").replace('"', "\\\""),
+    )
+}
+
+/// Write the config file, creating its directory if needed.
+pub fn save(cfg: &Config) -> Result<PathBuf, String> {
+    let path = cfg
+        .config_path
+        .clone()
+        .or_else(default_config_path)
+        .ok_or("could not determine the config file location")?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    }
+    std::fs::write(&path, to_file_text(cfg))
+        .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+    Ok(path)
+}
+
+pub fn backup_path(cfg: &Config) -> Option<PathBuf> {
+    cfg.config_path
+        .clone()
+        .or_else(default_config_path)
+        .map(|p| p.with_extension("toml.bak"))
+}
+
+/// Keep a copy of the last working config before overwriting it.
+pub fn save_backup(cfg: &Config) {
+    if let Some(bak) = backup_path(cfg) {
+        let _ = std::fs::write(&bak, to_file_text(cfg));
+    }
+}
+
+/// Restore the backup over the config file. True if a backup existed.
+pub fn restore_backup(cfg: &Config) -> bool {
+    let (Some(bak), Some(path)) = (backup_path(cfg), cfg.config_path.clone().or_else(default_config_path)) else {
+        return false;
+    };
+    std::fs::copy(&bak, &path).is_ok()
 }

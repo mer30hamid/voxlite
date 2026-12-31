@@ -14,6 +14,8 @@
 mod config;
 mod log;
 mod server;
+#[cfg(feature = "ui")]
+mod tray;
 mod wav;
 
 use config::{Config, LogLevel};
@@ -42,6 +44,9 @@ Options:
   --beam <n>           Beam width (default 4, 1 = greedy)
   --prompt <words>     Context words for every request
   --config <path>      Config file (default: per-user config dir)
+  --tray               Run only the system-tray icon (desktop); starts
+                       the server first if it is not already running
+  --settings           Open the settings page in the browser
   --help               This help
   --version            Version
 
@@ -73,6 +78,7 @@ fn parse_args(cfg: &mut Config, args: &[String]) -> Result<Option<String>, Strin
         i += 1;
     }
     let path = config_path.or_else(config::default_config_path);
+    cfg.config_path = path.clone();
     if let Some(p) = &path {
         if let Ok(text) = std::fs::read_to_string(p) {
             config::apply_file(cfg, &text)?;
@@ -110,8 +116,8 @@ fn parse_args(cfg: &mut Config, args: &[String]) -> Result<Option<String>, Strin
             "--config" => {
                 i += 1;
             }
-            "--background" => {
-                // Handled in main() before parsing; accepted here.
+            "--background" | "--tray" | "--settings" => {
+                // Handled in main(); accepted here.
             }
             other => return Err(format!("unknown argument: {other} (try --help)")),
         }
@@ -162,6 +168,36 @@ fn main() -> ExitCode {
         Ok(None) => {}
         Err(e) => {
             eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+
+    if args.iter().any(|a| a == "--settings") {
+        #[cfg(feature = "ui")]
+        {
+            tray::open_settings_page(&cfg);
+            return ExitCode::SUCCESS;
+        }
+        #[cfg(not(feature = "ui"))]
+        {
+            eprintln!("error: this build has no settings launcher (built without the ui feature)");
+            return ExitCode::FAILURE;
+        }
+    }
+    if args.iter().any(|a| a == "--tray") {
+        #[cfg(feature = "ui")]
+        {
+            return match tray::run(cfg) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        #[cfg(not(feature = "ui"))]
+        {
+            eprintln!("error: this build has no tray icon (built without the ui feature)");
             return ExitCode::FAILURE;
         }
     }

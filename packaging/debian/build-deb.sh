@@ -7,12 +7,21 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/bin" "$STAGE/usr/lib/systemd/user" \
          "$STAGE/usr/lib/systemd/system" \
+         "$STAGE/etc/xdg/autostart" \
+         "$STAGE/usr/share/applications" \
+         "$STAGE/usr/share/icons/hicolor/128x128/apps" \
          "$STAGE/usr/share/doc/voxlite"
 install -m 0755 "$BIN" "$STAGE/usr/bin/voxlite"
 install -m 0644 "$ROOT/packaging/voxlite.service" \
   "$STAGE/usr/lib/systemd/user/voxlite.service"
 install -m 0644 "$ROOT/packaging/voxlite-system.service" \
   "$STAGE/usr/lib/systemd/system/voxlite.service"
+install -m 0644 "$ROOT/packaging/voxlite-tray.desktop" \
+  "$STAGE/etc/xdg/autostart/voxlite-tray.desktop"
+install -m 0644 "$ROOT/packaging/voxlite.desktop" \
+  "$STAGE/usr/share/applications/voxlite.desktop"
+install -m 0644 "$ROOT/packaging/icons/voxlite-128.png" \
+  "$STAGE/usr/share/icons/hicolor/128x128/apps/voxlite.png"
 install -m 0644 "$ROOT/README.md" "$ROOT/THIRD_PARTY_NOTICES.md" \
   "$STAGE/usr/share/doc/voxlite/"
 cat > "$STAGE/DEBIAN/control" <<CONTROL

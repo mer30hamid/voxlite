@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Voxlite
+Comment=تنظیمات Voxlite
+Exec=voxlite --settings
+Icon=voxlite
+Terminal=false
+Categories=Utility;Audio;
+Keywords=dictation;speech;transcription;
