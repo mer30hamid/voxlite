@@ -70,12 +70,20 @@ jobs:
             echo "version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Package Linux (.deb + tarball)
+      - name: Package Linux (.deb + .rpm + tarball)
         if: runner.os == 'Linux'
         run: |
           VERSION=${{ steps.ver.outputs.version }}
           bash packaging/debian/build-deb.sh \
             target/release/voxlite "$VERSION" ${{ matrix.deb_arch }} dist
+          case "${{ matrix.deb_arch }}" in
+            amd64) rpm_arch=x86_64; nfpm_arch=x86_64 ;;
+            arm64) rpm_arch=aarch64; nfpm_arch=arm64 ;;
+          esac
+          curl -sL "https://github.com/goreleaser/nfpm/releases/download/v2.41.3/nfpm_2.41.3_Linux_${nfpm_arch}.tar.gz" \
+            | tar xz -C /tmp nfpm
+          PATH=/tmp:$PATH bash packaging/rpm/build-rpm.sh \
+            target/release/voxlite "$VERSION" "$rpm_arch" dist
           stage=$(mktemp -d)
           cp target/release/voxlite packaging/voxlite.service \
              packaging/install.sh README.md THIRD_PARTY_NOTICES.md "$stage/"

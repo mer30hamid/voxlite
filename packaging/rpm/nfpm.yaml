@@ -1,0 +1,37 @@
+name: voxlite
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: sound
+priority: optional
+maintainer: mer30hamid
+description: |
+  Lightweight speech-to-text API engine (OpenAI-compatible)
+  OpenAI-compatible local transcription API on 127.0.0.1:8767.
+  On desktops it starts at login (user service); on headless servers
+  it runs as a system service from boot.
+homepage: https://github.com/mer30hamid/voxlite
+license: MIT
+contents:
+  - src: ${BIN}
+    dst: /usr/bin/voxlite
+    file_info:
+      mode: 0755
+  - src: packaging/voxlite.service
+    dst: /usr/lib/systemd/user/voxlite.service
+  - src: packaging/voxlite-system.service
+    dst: /usr/lib/systemd/system/voxlite.service
+  - src: packaging/voxlite-tray.desktop
+    dst: /etc/xdg/autostart/voxlite-tray.desktop
+  - src: packaging/voxlite.desktop
+    dst: /usr/share/applications/voxlite.desktop
+  - src: packaging/icons/voxlite-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/voxlite.png
+  - src: README.md
+    dst: /usr/share/doc/voxlite/README.md
+  - src: THIRD_PARTY_NOTICES.md
+    dst: /usr/share/doc/voxlite/THIRD_PARTY_NOTICES.md
+scripts:
+  postinstall: packaging/rpm/postinstall.sh
+  preremove: packaging/rpm/preremove.sh

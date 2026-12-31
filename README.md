@@ -63,6 +63,13 @@ From this repository's Releases page:
   system service instead, so it runs from boot; its config is
   `/etc/voxlite/config.toml` and its log is
   `/var/lib/voxlite/voxlite.log`.
+- **Fedora/RHEL/openSUSE:** install the `.rpm` file:
+
+  ```bash
+  sudo dnf install ./voxlite_*_x86_64.rpm
+  ```
+
+  Same desktop/headless detection as the `.deb`.
 - **Other Linux distributions:** unpack the tarball and run
   `install.sh`; it is a per-user install and needs no admin rights.
 
@@ -216,6 +223,13 @@ GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
   سرویس سیستمی را فعال می‌کند تا از لحظه‌ی بوت اجرا شود؛ کانفیگش
   `/etc/voxlite/config.toml` و لاگش `/var/lib/voxlite/voxlite.log`
   است.
+- **فدورا/RHEL/اوپن‌سوزه:** فایل `.rpm` را نصب کنید:
+
+  ```bash
+  sudo dnf install ./voxlite_*_x86_64.rpm
+  ```
+
+  تشخیص دسکتاپ و سرور مثل بسته‌ی deb است.
 - **بقیه‌ی توزیع‌های لینوکس:** tarball را باز کنید و `install.sh` را
   اجرا کنید؛ نصب کاربری است و ادمین نمی‌خواهد.
 
