@@ -240,7 +240,10 @@ fn handle_transcribe(app: &App, mut req: Request) {
             return error_json(req, 500, "transcription failed");
         }
     };
-    let text = words_to_text(&words);
+    let mut text = words_to_text(&words);
+    for (wrong, right) in &app.cfg.replacements {
+        text = text.replace(wrong.as_str(), right.as_str());
+    }
     let elapsed = started.elapsed().as_secs_f32();
     app.log.info(&format!(
         "Transcribed {duration:.2}s audio ({lang}) in {elapsed:.2}s (RTF {:.3}): {}",
@@ -334,7 +337,7 @@ h1{{display:flex;align-items:center;gap:.6rem}}
 .dot{{width:14px;height:14px;border-radius:50%;background:#2ea86b;display:inline-block;box-shadow:0 0 0 4px #2ea86b33}}
 .card{{border:1px solid #ddd;border-radius:.8rem;padding:1rem 1.2rem;margin:1rem 0}}
 label{{display:block;margin-top:1rem;font-weight:600}}
-input,select{{width:100%;padding:.5rem;font-size:1rem;box-sizing:border-box}}
+input,select,textarea{{width:100%;padding:.5rem;font-size:1rem;box-sizing:border-box}}
 button{{margin-top:1rem;padding:.6rem 1.6rem;font-size:1rem;cursor:pointer;border-radius:.5rem;border:1px solid #2ea86b;background:#2ea86b;color:#fff}}
 button.secondary{{background:#fff;color:#2ea86b}}
 button:disabled{{opacity:.5;cursor:wait}}
@@ -405,6 +408,9 @@ small{{color:#666}}
 <label>{s_prompt}</label>
 <input name="prompt" value="{prompt}">
 <small>{s_prompt_help}</small>
+<label>{s_replacements}</label>
+<textarea name="replacements" rows="3" placeholder="زاکر = ذاکر">{replacements}</textarea>
+<small>{s_replacements_help}</small>
 <label>{s_default_lang}</label>
 <select name="default_language">{default_lang_html}</select>
 <small>{s_default_lang_help}</small>
@@ -499,6 +505,7 @@ btn.onclick=async()=>{{
         threads = cfg.threads,
         beam = cfg.beam,
         prompt = html_escape(&cfg.prompt),
+        replacements = html_escape(&cfg.replacements.iter().map(|(a, b)| format!("{a} = {b}")).collect::<Vec<_>>().join("\n")),
         installed_html = installed_html,
         chips_html = chips_html,
         test_lang_html = test_lang_html,
@@ -535,6 +542,8 @@ btn.onclick=async()=>{{
         s_prompt_help = crate::i18n::t(&cfg.ui_language, "prompt_help"),
         s_default_lang = crate::i18n::t(&cfg.ui_language, "default_lang"),
         s_default_lang_help = crate::i18n::t(&cfg.ui_language, "default_lang_help"),
+        s_replacements = crate::i18n::t(&cfg.ui_language, "replacements"),
+        s_replacements_help = crate::i18n::t(&cfg.ui_language, "replacements_help"),
         s_save = crate::i18n::t(&cfg.ui_language, "save"),
         s_save_note = crate::i18n::t(&cfg.ui_language, "save_note"),
         s_transcribing = crate::i18n::t(&cfg.ui_language, "transcribing"),
@@ -654,6 +663,7 @@ fn handle_settings_save(app: &App, mut req: Request) {
             }
             "prompt" => cfg.prompt = v,
             "default_language" => cfg.default_language = normalize_lang(&v, "fa"),
+            "replacements" => cfg.replacements = config::parse_replacements(&v),
             "ui_language" => {
                 if crate::i18n::LANGUAGES.iter().any(|(c, _)| *c == v) {
                     cfg.ui_language = v.clone();

@@ -54,6 +54,7 @@ pub struct Config {
     pub config_path: Option<PathBuf>,
     pub default_language: String,
     pub ui_language: String,
+    pub replacements: Vec<(String, String)>,
 }
 
 impl Default for Config {
@@ -70,6 +71,7 @@ impl Default for Config {
             config_path: None,
             default_language: "fa".into(),
             ui_language: "fa".into(),
+            replacements: Vec::new(),
         }
     }
 }
@@ -159,6 +161,7 @@ pub fn apply_file(cfg: &mut Config, text: &str) -> Result<(), String> {
             "prompt" => cfg.prompt = unquote(value),
             "default_language" => cfg.default_language = unquote(value),
             "ui_language" => cfg.ui_language = unquote(value),
+            "replacements" => cfg.replacements = parse_replacements(&unquote(value)),
             "max_upload_mb" => {
                 cfg.max_upload_mb = value
                     .parse()
@@ -201,14 +204,16 @@ mod tests {
 /// Serialize back to the `key = value` file format.
 pub fn to_file_text(cfg: &Config) -> String {
     format!(
-        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\n",
+        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\nreplacements = \"{}\"\n",
         cfg.host,
         cfg.port,
         cfg.log_level.as_str(),
         cfg.threads,
         cfg.beam,
         cfg.prompt.replace('\\', "\\\\").replace('"', "\\\""),
-        cfg.default_language, cfg.ui_language,
+        cfg.default_language,
+        cfg.ui_language,
+        cfg.replacements.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join("; ").replace('\\', "\\\\").replace('"', "\\\""),
     )
 }
 
@@ -264,4 +269,16 @@ pub fn models_dir() -> Option<PathBuf> {
         }
         std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/share/voxlite/models"))
     }
+}
+
+/// "wrong=right; wrong2=right2" -> pairs. Also accepts "->" and newlines.
+pub fn parse_replacements(text: &str) -> Vec<(String, String)> {
+    text.split([';', '\n'])
+        .filter_map(|part| {
+            let part = part.trim();
+            let (a, b) = part.split_once("->").or_else(|| part.split_once('='))?;
+            let (a, b) = (a.trim(), b.trim());
+            (!a.is_empty() && !b.is_empty()).then(|| (a.to_string(), b.to_string()))
+        })
+        .collect()
 }
