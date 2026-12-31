@@ -210,48 +210,64 @@ fn main() -> ExitCode {
         }
     }
     let started = Instant::now();
-    let mut models = match tinyasr::Models::load(tinyasr::Files { asr: MODEL, vad: VAD }) {
-        Ok(m) => m,
-        Err(e) => {
-            log.error(&format!("could not load the embedded model: {e}"));
-            return ExitCode::FAILURE;
-        }
-    };
-    models.set_threads(cfg.threads.max(1));
-    let mut all_models = std::collections::HashMap::new();
-    all_models.insert("fa".to_string(), models);
-    // User-added language models: <lang>.tzf in the models directory.
+    // Models: embedded Shenava (fa) plus user files <lang>__<name>.tzf
+    // (older <lang>.tzf files keep working, named after the language).
+    // One active model per language, chosen in the settings page.
+    let mut candidates: Vec<(String, String, Vec<u8>)> =
+        vec![("fa".into(), "shenava-rizeh-v1.6".into(), MODEL.to_vec())];
     if let Some(dir) = config::models_dir() {
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                let Some(lang) = path.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string()) else { continue };
-                if path.extension().and_then(|e| e.to_str()) != Some("tzf") || lang == "fa" {
-                    continue;
-                }
-                match std::fs::read(&path) {
-                    Ok(bytes) => match tinyasr::Models::load(tinyasr::Files { asr: &bytes, vad: VAD }) {
-                        Ok(mut m) => {
-                            m.set_threads(cfg.threads.max(1));
-                            log.info(&format!("Loaded language model: {lang}"));
-                            all_models.insert(lang, m);
-                        }
-                        Err(e) => log.error(&format!("skipping model {}: {e}", path.display())),
-                    },
-                    Err(e) => log.error(&format!("skipping model {}: {e}", path.display())),
+                if path.extension().and_then(|e| e.to_str()) != Some("tzf") { continue; }
+                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+                let (lang, name) = match stem.split_once("__") {
+                    Some((l, n)) => (l.to_string(), n.to_string()),
+                    None => (stem.to_string(), stem.to_string()),
+                };
+                if let Ok(bytes) = std::fs::read(&path) {
+                    candidates.push((lang, name, bytes));
                 }
             }
         }
     }
-    let langs: Vec<&String> = all_models.keys().collect();
+    let mut all_models = std::collections::HashMap::new();
+    let mut model_names: Vec<(String, String, bool)> = Vec::new();
+    let mut langs_seen: Vec<String> = Vec::new();
+    for (lang, _, _) in &candidates {
+        if !langs_seen.contains(lang) { langs_seen.push(lang.clone()); }
+    }
+    for lang in &langs_seen {
+        let wanted = cfg.active_models.iter().find(|(l, _)| l == lang).map(|(_, n)| n.clone());
+        let chosen = candidates.iter()
+            .find(|(l, n, _)| l == lang && Some(n) == wanted.as_ref())
+            .or_else(|| candidates.iter().find(|(l, _, _)| l == lang));
+        for (l, n, _) in candidates.iter().filter(|(l, _, _)| l == lang) {
+            model_names.push((l.clone(), n.clone(), chosen.map(|c| &c.1) == Some(n)));
+        }
+        if let Some((_, name, bytes)) = chosen {
+            match tinyasr::Models::load(tinyasr::Files { asr: bytes, vad: VAD }) {
+                Ok(mut m) => {
+                    m.set_threads(cfg.threads.max(1));
+                    log.info(&format!("Loaded model {name} for language {lang}"));
+                    all_models.insert(lang.clone(), m);
+                }
+                Err(e) => log.error(&format!("could not load model {name} ({lang}): {e}")),
+            }
+        }
+    }
+    if !all_models.contains_key("fa") {
+        log.error("could not load any Persian model");
+        return ExitCode::FAILURE;
+    }
     log.info(&format!(
         "Models loaded in {:.2}s (languages: {:?}, threads: {})",
         started.elapsed().as_secs_f32(),
-        langs,
+        all_models.keys().collect::<Vec<_>>(),
         cfg.threads
     ));
 
-    let app = Arc::new(server::App::new(all_models, cfg, log));
+    let app = Arc::new(server::App::new(all_models, model_names, cfg, log));
     match server::serve(app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

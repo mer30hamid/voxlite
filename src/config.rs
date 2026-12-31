@@ -55,6 +55,7 @@ pub struct Config {
     pub default_language: String,
     pub ui_language: String,
     pub replacements: Vec<(String, String)>,
+    pub active_models: Vec<(String, String)>,
 }
 
 impl Default for Config {
@@ -72,6 +73,7 @@ impl Default for Config {
             default_language: "fa".into(),
             ui_language: "fa".into(),
             replacements: Vec::new(),
+            active_models: Vec::new(),
         }
     }
 }
@@ -162,6 +164,7 @@ pub fn apply_file(cfg: &mut Config, text: &str) -> Result<(), String> {
             "default_language" => cfg.default_language = unquote(value),
             "ui_language" => cfg.ui_language = unquote(value),
             "replacements" => cfg.replacements = parse_replacements(&unquote(value)),
+            "active_models" => cfg.active_models = parse_replacements(&unquote(value)),
             "max_upload_mb" => {
                 cfg.max_upload_mb = value
                     .parse()
@@ -204,7 +207,7 @@ mod tests {
 /// Serialize back to the `key = value` file format.
 pub fn to_file_text(cfg: &Config) -> String {
     format!(
-        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\nreplacements = \"{}\"\n",
+        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\nreplacements = \"{}\"\nactive_models = \"{}\"\n",
         cfg.host,
         cfg.port,
         cfg.log_level.as_str(),
@@ -214,6 +217,7 @@ pub fn to_file_text(cfg: &Config) -> String {
         cfg.default_language,
         cfg.ui_language,
         cfg.replacements.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join("; ").replace('\\', "\\\\").replace('"', "\\\""),
+        cfg.active_models.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join("; "),
     )
 }
 
