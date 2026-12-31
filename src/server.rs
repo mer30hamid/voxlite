@@ -417,7 +417,15 @@ small{{color:#666}}
 const noticeEl=document.getElementById('notice');
 if(noticeEl&&noticeEl.textContent.includes('{s_restarting}')){{
   const target='http://127.0.0.1:'+noticeEl.dataset.port;
-  const poll=setInterval(async()=>{{try{{await fetch(target+'/',{{mode:'no-cors'}});clearInterval(poll);location.href=target+'/settings';}}catch(e){{}}}},700);
+  // Wait for the old server to go down first, then for the new one,
+  // so we never navigate into the restart gap and hit an error page.
+  let wentDown=false;const started=Date.now();
+  const poll=setInterval(async()=>{{
+    try{{
+      await fetch(target+'/',{{mode:'no-cors',cache:'no-store'}});
+      if(wentDown||Date.now()-started>4000){{clearInterval(poll);location.href=target+'/settings';}}
+    }}catch(e){{wentDown=true;}}
+  }},500);
 }}
 const chipsBox=document.getElementById('langChips');
 if(chipsBox){{

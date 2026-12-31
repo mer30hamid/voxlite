@@ -8,9 +8,10 @@
 
 A lightweight background speech-to-text engine with an
 OpenAI-compatible API. Dictation apps such as VocaLinux connect to
-it, and the model behind it can be swapped; it currently runs the
-Persian [Shenava Rizeh 1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
-model on the [tinyasr](https://github.com/dkaraush/tinyasr) engine.
+it and get text back, fully offline. Persian works out of the box
+with the [Shenava Rizeh 1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
+model on the [tinyasr](https://github.com/dkaraush/tinyasr) engine,
+and you can add models for other languages yourself.
 
 It is a single executable: the model is embedded in the program, no
 Python, ffmpeg or container needed. It runs on Linux and Windows,
@@ -18,9 +19,25 @@ both on the desktop for dictation with apps such as VocaLinux and on
 a server.
 
 The user interface (settings page and tray menu) is available in
-Persian and English; Persian is the default and you can switch it in
-the settings page. Want another UI language? See
+Persian and English; Persian is the default and you can switch it at
+the top of the settings page. Want another UI language? See
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Features**
+
+- Persian built in, fast on CPU, fully offline; your voice never
+  leaves the computer
+- Add any compatible language model yourself, including
+  multi-language models such as `en-fa`
+- OpenAI-compatible API, works with VocaLinux, OpenWhispr,
+  TapWisper and similar dictation apps
+- Tray icon, app launcher icon and a settings page in the browser,
+  with a microphone dictation test and a built-in help section
+- Starts automatically at login on desktop, at boot on a headless
+  server; single instance, capped rotating log
+- Settings save safely: a busy port is rejected before saving, and
+  the last working configuration is restored automatically if a
+  restart fails
 
 > Note: this server has no authentication. By default it listens
 > only on `127.0.0.1`. If you run it on a server, put your own
@@ -60,7 +77,8 @@ the model name.
 - `GET /` health check
 - `GET /v1/models` model list
 - `POST /v1/audio/transcriptions` a WAV file as multipart; optional
-  fields: `language` (fa or fa-IR), `prompt` for special words, and
+  fields: `language` (any installed language, e.g. `fa`, `fa-IR`,
+  `en`), `prompt` for special words, and
   `response_format` with `json`, `text` or `verbose_json`
 
 Input is WAV only, but any WAV is accepted: any sample rate, mono or
@@ -69,8 +87,8 @@ inside the program.
 
 ### Tray icon and graphical settings
 
-On the desktop, Voxlite has a tray icon (it starts by itself when
-you log in). Choose "Settings" from its menu to open the settings
+On the desktop, Voxlite has a tray icon and an app launcher icon
+(it starts by itself when you log in). Either opens the settings
 page in your browser: `http://127.0.0.1:8767/settings`
 
 The settings page only opens from this computer itself. Saving
@@ -109,6 +127,8 @@ log_level = "info"   # info | debug | off
 threads = 4
 beam = 4
 prompt = ""
+default_language = "fa"
+ui_language = "fa"   # fa | en
 ```
 
 All of these can also be changed with command-line options; see
@@ -142,19 +162,35 @@ GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
 ## فارسی
 
 موتور سبک و پس‌زمینه‌ی تبدیل گفتار به متن، با API سازگار با OpenAI.
-برنامه‌های دیکته مثل VocaLinux به آن وصل می‌شوند و مدل پشت آن قابل
-تعویض است؛ در حال حاضر مدل فارسی
+برنامه‌های دیکته مثل VocaLinux به آن وصل می‌شوند و متن تحویل
+می‌گیرند، کاملاً آفلاین. فارسی از همان اول آماده است، با مدل
 [شنوا ریزه ۱٫۶](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
-روی موتور [tinyasr](https://github.com/dkaraush/tinyasr) اجرا می‌شود.
+روی موتور [tinyasr](https://github.com/dkaraush/tinyasr)، و مدل
+زبان‌های دیگر را خودتان می‌توانید اضافه کنید.
 
 یک فایل اجرایی واحد است: مدل داخل خود برنامه است، پایتون و ffmpeg و
 کانتینر لازم نیست. روی لینوکس و ویندوز اجرا می‌شود، هم روی دسکتاپ برای
 دیکته با برنامه‌هایی مثل VocaLinux، هم روی سرور.
 
 رابط کاربری برنامه (صفحه‌ی تنظیمات و منوی سینی) به فارسی و انگلیسی
-است؛ پیش‌فرض فارسی است و از صفحه‌ی تنظیمات می‌توانید عوضش کنید.
-زبان دیگری برای رابط می‌خواهید؟ [CONTRIBUTING.md](CONTRIBUTING.md)
-را ببینید.
+است؛ پیش‌فرض فارسی است و از بالای صفحه‌ی تنظیمات می‌توانید عوضش
+کنید. زبان دیگری برای رابط می‌خواهید؟
+[CONTRIBUTING.md](CONTRIBUTING.md) را ببینید.
+
+**ویژگی‌ها**
+
+- فارسی داخل برنامه، سریع روی پردازنده و کاملاً آفلاین؛ صدای شما
+  از کامپیوتر بیرون نمی‌رود
+- هر مدل زبان سازگاری را خودتان اضافه کنید، از جمله مدل‌های
+  چندزبانه مثل `en-fa`
+- API سازگار با OpenAI؛ با VocaLinux و OpenWhispr و TapWisper و
+  برنامه‌های دیکته‌ی مشابه کار می‌کند
+- آیکن سینی، آیکن در لیست برنامه‌ها و صفحه‌ی تنظیمات در مرورگر،
+  با تست دیکته با میکروفون و بخش راهنمای داخلی
+- روی دسکتاپ موقع ورود و روی سرور بدون محیط گرافیکی از لحظه‌ی بوت
+  خودش اجرا می‌شود؛ تک‌نمونه است و لاگش سقف حجم دارد و می‌چرخد
+- ذخیره‌ی تنظیمات امن است: پورت اشغال قبل از ذخیره رد می‌شود و اگر
+  راه‌اندازی مجدد خراب شود، آخرین تنظیمات سالم خودکار برمی‌گردد
 
 > توجه: این سرور احراز هویت ندارد. پیش‌فرض فقط روی `127.0.0.1` گوش
 > می‌دهد. اگر روی سرور اجراش می‌کنید، خودتان جلویش لایه‌ی محافظتی یا
@@ -193,7 +229,8 @@ GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
 - `GET /` بررسی سلامت
 - `GET /v1/models` فهرست مدل
 - `POST /v1/audio/transcriptions` فایل WAV به صورت multipart؛
-  فیلدهای اختیاری: `language` ‏(fa یا fa-IR)، ‏`prompt` برای کلمات
+  فیلدهای اختیاری: `language` ‏(هر زبان نصب‌شده، مثلاً fa یا fa-IR
+  یا en)، ‏`prompt` برای کلمات
   خاص، و `response_format` با مقدارهای `json`، ‏`text` یا
   `verbose_json`
 
@@ -203,9 +240,9 @@ GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
 
 ### آیکن سینی و تنظیمات گرافیکی
 
-روی دسکتاپ، Voxlite آیکن سینی دارد (موقع ورود به سیستم خودش اجرا
-می‌شود). از منوی آن «تنظیمات» را بزنید تا صفحه‌ی تنظیمات در مرورگر
-باز شود: `http://127.0.0.1:8767/settings`
+روی دسکتاپ، Voxlite آیکن سینی و آیکن در لیست برنامه‌ها دارد (موقع
+ورود به سیستم خودش اجرا می‌شود). هر کدام صفحه‌ی تنظیمات را در
+مرورگر باز می‌کند: `http://127.0.0.1:8767/settings`
 
 صفحه‌ی تنظیمات فقط از خود همین کامپیوتر باز می‌شود. با ذخیره کردن،
 Voxlite خودش راه‌اندازی مجدد می‌شود و صفحه خودش برمی‌گردد. صفحه‌ی
@@ -240,6 +277,8 @@ log_level = "info"   # info | debug | off
 threads = 4
 beam = 4
 prompt = ""
+default_language = "fa"
+ui_language = "fa"   # fa | en
 ```
 
 همه‌ی این‌ها با گزینه‌های خط فرمان هم قابل تغییرند؛ `--help` را ببینید.
