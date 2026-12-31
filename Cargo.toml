@@ -1,0 +1,25 @@
+[package]
+name = "voxlite"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Lightweight background speech-to-text API engine (OpenAI-compatible)"
+
+[[bin]]
+name = "voxlite"
+path = "src/main.rs"
+
+[dependencies]
+# Vendored sparse copy of dkaraush/tinyasr at the pinned commit in
+# vendor/tinyasr/UPSTREAM_COMMIT.txt. A git dependency would clone the
+# whole upstream repo, including models for all 75 languages.
+tinyasr = { path = "vendor/tinyasr" }
+tiny_http = "0.12"
+serde_json = "1"
+hound = "3.5"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

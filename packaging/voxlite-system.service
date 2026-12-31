@@ -1,0 +1,19 @@
+[Unit]
+Description=Voxlite speech-to-text API server
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/voxlite
+Restart=on-failure
+RestartSec=3
+DynamicUser=yes
+StateDirectory=voxlite
+Environment=XDG_CONFIG_HOME=/etc
+Environment=XDG_STATE_HOME=/var/lib
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

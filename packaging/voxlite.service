@@ -1,0 +1,11 @@
+[Unit]
+Description=Voxlite (Persian speech-to-text)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/voxlite
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

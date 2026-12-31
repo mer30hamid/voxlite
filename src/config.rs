@@ -1,0 +1,183 @@
+//! Settings: a small `key = value` config file, overridden by CLI flags.
+//!
+//! Config file location:
+//!   Linux:   $XDG_CONFIG_HOME/voxlite/config.toml
+//!            (or ~/.config/voxlite/config.toml)
+//!   Windows: %APPDATA%\voxlite\config.toml
+//!
+//! Example:
+//!   host = "127.0.0.1"
+//!   port = 8767
+//!   log_level = "info"   # info | debug | off
+//!   threads = 4
+//!   beam = 4
+//!   prompt = ""
+
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LogLevel {
+    Off,
+    Info,
+    Debug,
+}
+
+impl LogLevel {
+    pub fn parse(s: &str) -> Option<LogLevel> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "off" | "none" => Some(LogLevel::Off),
+            "info" => Some(LogLevel::Info),
+            "debug" => Some(LogLevel::Debug),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub host: String,
+    pub port: u16,
+    pub log_level: LogLevel,
+    pub log_file: Option<PathBuf>,
+    pub threads: usize,
+    pub beam: usize,
+    pub prompt: String,
+    pub max_upload_mb: usize,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            host: "127.0.0.1".into(),
+            port: 8767,
+            log_level: LogLevel::Info,
+            log_file: None,
+            threads: 4,
+            beam: 4,
+            prompt: String::new(),
+            max_upload_mb: 50,
+        }
+    }
+}
+
+pub fn config_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("voxlite"))
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(p) = std::env::var_os("XDG_CONFIG_HOME") {
+            if !p.is_empty() {
+                return Some(PathBuf::from(p).join("voxlite"));
+            }
+        }
+        std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".config/voxlite"))
+    }
+}
+
+pub fn default_config_path() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("config.toml"))
+}
+
+pub fn default_log_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(|p| PathBuf::from(p).join("voxlite").join("voxlite.log"))
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(p) = std::env::var_os("XDG_STATE_HOME") {
+            if !p.is_empty() {
+                return Some(PathBuf::from(p).join("voxlite").join("voxlite.log"));
+            }
+        }
+        std::env::var_os("HOME")
+            .map(|p| PathBuf::from(p).join(".local/state/voxlite/voxlite.log"))
+    }
+}
+
+fn unquote(v: &str) -> String {
+    let v = v.trim();
+    if v.len() >= 2 && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\''))) {
+        v[1..v.len() - 1].to_string()
+    } else {
+        v.to_string()
+    }
+}
+
+/// Apply `key = value` lines from a config file. Unknown keys are ignored
+/// with a warning on stderr; malformed values are an error.
+pub fn apply_file(cfg: &mut Config, text: &str) -> Result<(), String> {
+    for (i, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(format!("config line {}: expected key = value", i + 1));
+        };
+        let key = key.trim();
+        // Strip a trailing comment outside quotes (simple approach).
+        let value = value.trim();
+        let value = match value.find(" #") {
+            Some(pos) if !value.starts_with('"') => value[..pos].trim(),
+            _ => value,
+        };
+        match key {
+            "host" => cfg.host = unquote(value),
+            "port" => {
+                cfg.port = value.parse().map_err(|_| format!("config line {}: bad port", i + 1))?
+            }
+            "log_level" => {
+                cfg.log_level = LogLevel::parse(&unquote(value))
+                    .ok_or_else(|| format!("config line {}: log_level must be info, debug or off", i + 1))?
+            }
+            "log_file" => {
+                let v = unquote(value);
+                cfg.log_file = if v.is_empty() || v == "off" { None } else { Some(PathBuf::from(v)) };
+            }
+            "threads" => {
+                cfg.threads = value.parse().map_err(|_| format!("config line {}: bad threads", i + 1))?
+            }
+            "beam" => cfg.beam = value.parse().map_err(|_| format!("config line {}: bad beam", i + 1))?,
+            "prompt" => cfg.prompt = unquote(value),
+            "max_upload_mb" => {
+                cfg.max_upload_mb = value
+                    .parse()
+                    .map_err(|_| format!("config line {}: bad max_upload_mb", i + 1))?
+            }
+            other => eprintln!("warning: ignoring unknown config key '{other}'"),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_config() {
+        let mut cfg = Config::default();
+        apply_file(
+            &mut cfg,
+            "# comment\nhost = \"0.0.0.0\"\nport = 9000\nlog_level = \"debug\"\nthreads = 2\nprompt = \"ذاکر\"\n",
+        )
+        .unwrap();
+        assert_eq!(cfg.host, "0.0.0.0");
+        assert_eq!(cfg.port, 9000);
+        assert_eq!(cfg.log_level, LogLevel::Debug);
+        assert_eq!(cfg.threads, 2);
+        assert_eq!(cfg.prompt, "ذاکر");
+    }
+
+    #[test]
+    fn log_off() {
+        let mut cfg = Config::default();
+        apply_file(&mut cfg, "log_level = off\nlog_file = off\n").unwrap();
+        assert_eq!(cfg.log_level, LogLevel::Off);
+        assert!(cfg.log_file.is_none());
+    }
+}
