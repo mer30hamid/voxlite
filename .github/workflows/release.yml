@@ -25,11 +25,18 @@ jobs:
             deb_arch: arm64
           - name: windows-x86_64
             os: windows-latest
+            win_arch: x86_64
+          - name: windows-x86
+            os: windows-latest
+            win_arch: x86
+            rust_target: i686-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
 
       - name: Fetch embedded models (Linux)
         if: runner.os == 'Linux'
@@ -41,10 +48,17 @@ jobs:
         run: scripts/fetch-models.ps1
 
       - name: Test
+        if: matrix.rust_target == ''
         run: cargo test --release
 
       - name: Build
-        run: cargo build --release
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.rust_target }}" ]; then
+            cargo build --release --target ${{ matrix.rust_target }}
+          else
+            cargo build --release
+          fi
 
       - name: Version from tag or Cargo.toml
         id: ver
@@ -76,7 +90,11 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
-          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" packaging\windows\voxlite.iss
+          $exe = "..\..\target\release\voxlite.exe"
+          if ("${{ matrix.rust_target }}") {
+            $exe = "..\..\target\${{ matrix.rust_target }}\release\voxlite.exe"
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" "/DAppArch=${{ matrix.win_arch }}" "/DExePath=$exe" packaging\windows\voxlite.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Checksums

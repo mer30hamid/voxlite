@@ -5,6 +5,12 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
+#ifndef AppArch
+  #define AppArch "x86_64"
+#endif
+#ifndef ExePath
+  #define ExePath "..\..\target\release\voxlite.exe"
+#endif
 
 [Setup]
 AppId={{8F3B2A41-7C5D-4E9A-B6F1-2D4A9C7E5B30}
@@ -15,16 +21,18 @@ DefaultDirName={localappdata}\Programs\voxlite
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\..\dist
-OutputBaseFilename=voxlite-{#AppVersion}-windows-x86_64-setup
+OutputBaseFilename=voxlite-{#AppVersion}-windows-{#AppArch}-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+#if AppArch == "x86_64"
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 UninstallDisplayName=voxlite
 
 [Files]
-Source: "..\..\target\release\voxlite.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
