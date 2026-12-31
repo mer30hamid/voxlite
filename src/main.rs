@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 static MODEL: &[u8] = include_bytes!("../models/shenava-rizeh-v1.6.tzf");
-static VAD: &[u8] = include_bytes!("../models/silero_vad.onnx");
+pub(crate) static VAD: &[u8] = include_bytes!("../models/silero_vad.onnx");
 
 const HELP: &str = "\
 voxlite — Persian speech-to-text API server (Shenava Rizeh v1.6)
@@ -217,13 +217,40 @@ fn main() -> ExitCode {
         }
     };
     models.set_threads(cfg.threads.max(1));
+    let mut all_models = std::collections::HashMap::new();
+    all_models.insert("fa".to_string(), models);
+    // User-added language models: <lang>.tzf in the models directory.
+    if let Some(dir) = config::models_dir() {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Some(lang) = path.file_stem().and_then(|s| s.to_str()).map(|s| s.to_string()) else { continue };
+                if path.extension().and_then(|e| e.to_str()) != Some("tzf") || lang == "fa" {
+                    continue;
+                }
+                match std::fs::read(&path) {
+                    Ok(bytes) => match tinyasr::Models::load(tinyasr::Files { asr: &bytes, vad: VAD }) {
+                        Ok(mut m) => {
+                            m.set_threads(cfg.threads.max(1));
+                            log.info(&format!("Loaded language model: {lang}"));
+                            all_models.insert(lang, m);
+                        }
+                        Err(e) => log.error(&format!("skipping model {}: {e}", path.display())),
+                    },
+                    Err(e) => log.error(&format!("skipping model {}: {e}", path.display())),
+                }
+            }
+        }
+    }
+    let langs: Vec<&String> = all_models.keys().collect();
     log.info(&format!(
-        "Model loaded in {:.2}s (languages: fa, threads: {})",
+        "Models loaded in {:.2}s (languages: {:?}, threads: {})",
         started.elapsed().as_secs_f32(),
+        langs,
         cfg.threads
     ));
 
-    let app = Arc::new(server::App::new(models, cfg, log));
+    let app = Arc::new(server::App::new(all_models, cfg, log));
     match server::serve(app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

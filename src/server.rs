@@ -18,7 +18,7 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 pub const MODEL_ID: &str = "voxlite-fa";
 
 pub struct App {
-    pub models: tinyasr::Models,
+    pub models: std::collections::HashMap<String, tinyasr::Models>,
     pub cfg: Config,
     pub log: Logger,
     infer_lock: Mutex<()>,
@@ -26,19 +26,55 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(models: tinyasr::Models, cfg: Config, log: Logger) -> App {
+    pub fn new(models: std::collections::HashMap<String, tinyasr::Models>, cfg: Config, log: Logger) -> App {
         App { models, cfg, log, infer_lock: Mutex::new(()), started: Instant::now() }
     }
 
-    fn transcribe(&self, pcm: &[f32], prompt: &str) -> Result<Vec<tinyasr::Word>, String> {
+    pub fn langs(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.models.keys().cloned().collect();
+        v.sort();
+        v
+    }
+
+    fn transcribe(&self, model_lang: &str, lang: &str, pcm: &[f32], prompt: &str) -> Result<Vec<tinyasr::Word>, String> {
         let _guard = self.infer_lock.lock().unwrap();
-        let mut t = tinyasr::Transcription::new(&self.models, "fa", self.cfg.beam.max(1))?;
+        let models = self.models.get(model_lang).ok_or_else(|| format!("language '{lang}' is not installed"))?;
+        let mut t = tinyasr::Transcription::new(models, lang, self.cfg.beam.max(1))?;
         if !prompt.trim().is_empty() {
-            t.set_context(&[(prompt, 1.0)], 0.0);
+            t.set_context(&[(prompt, 1.0)], 1.3);
         }
         t.push(pcm);
         t.finish();
         Ok(t.collect::<Vec<Vec<tinyasr::Word>>>().into_iter().flatten().collect())
+    }
+}
+
+fn is_lang_code(s: &str) -> bool {
+    // Common ISO codes that appear in multi-language model names;
+    // region suffixes like ir/us/gb are not in this list on purpose
+    // for the fa-ir case, handled by the caller checking installed models.
+    matches!(s, "fa"|"en"|"ar"|"tr"|"de"|"fr"|"es"|"ru"|"it"|"pt"|"nl"|"pl"|"uk"|"hi"|"ur"|"zh"|"ja"|"ko"|"sv"|"da"|"fi"|"cs"|"el"|"he"|"id"|"vi"|"ta"|"te"|"kn"|"ml")
+}
+
+pub fn normalize_lang(raw: &str, default: &str) -> String {
+    let l = raw.trim().to_ascii_lowercase().replace('_', "-");
+    if l.is_empty() {
+        return default.to_string();
+    }
+    match l.as_str() {
+        "persian" | "farsi" => "fa".into(),
+        "english" => "en".into(),
+        // Multi-language models keep their full code (en-fa,
+        // ta-te-kn-ml); a region suffix on a single language is dropped
+        // (fa-ir -> fa, en-us -> en).
+        _ => {
+            let parts: Vec<&str> = l.split('-').collect();
+            if parts.len() > 2 || (parts.len() == 2 && parts[1].len() == 2 && parts[0] != parts[1] && is_lang_code(parts[1])) {
+                l.clone()
+            } else {
+                parts[0].to_string()
+            }
+        }
     }
 }
 
@@ -163,11 +199,30 @@ fn handle_transcribe(app: &App, mut req: Request) {
     let Some(file) = parts.iter().find(|p| p.name == "file") else {
         return error_json(req, 400, "missing 'file' field");
     };
-    if let Some(lang) = field("language") {
-        let l = lang.to_ascii_lowercase();
-        if !(l.is_empty() || l == "fa" || l == "fa-ir" || l == "fa_ir" || l == "persian" || l == "farsi") {
-            return error_json(req, 400, "this server transcribes Persian only (language=fa)");
-        }
+    let lang_raw = field("language").unwrap_or_default();
+    let mut lang = normalize_lang(&lang_raw, &app.cfg.default_language);
+    if lang.contains('-') {
+        // The engine transcribes in exactly one language; a
+        // multi-language code picks the default if it is among them.
+        let parts: Vec<&str> = lang.split('-').collect();
+        lang = if parts.contains(&app.cfg.default_language.as_str()) {
+            app.cfg.default_language.clone()
+        } else {
+            parts[0].to_string()
+        };
+    }
+    // A multi-language model (en-fa) serves each of its languages; the
+    // engine still needs the single requested language.
+    let model_lang = if app.models.contains_key(&lang) {
+        lang.clone()
+    } else if let Some(found) = app.models.keys().find(|k| k.split('-').any(|p| p == lang)) {
+        found.clone()
+    } else {
+        lang.clone()
+    };
+    if !app.models.contains_key(&model_lang) {
+        let installed: Vec<&String> = app.models.keys().collect();
+        return error_json(req, 400, &format!("language '{lang}' is not installed (installed: {installed:?}). Add it in the settings page."));
     }
     let format = field("response_format").unwrap_or_else(|| "json".into());
     let prompt = field("prompt").filter(|p| !p.is_empty()).unwrap_or_else(|| app.cfg.prompt.clone());
@@ -178,7 +233,7 @@ fn handle_transcribe(app: &App, mut req: Request) {
     };
     let duration = pcm.len() as f32 / wav::TARGET_RATE as f32;
     app.log.debug(&format!("transcribe: {:.2}s audio, format={format}", duration));
-    let words = match app.transcribe(&pcm, &prompt) {
+    let words = match app.transcribe(&model_lang, &lang, &pcm, &prompt) {
         Ok(w) => w,
         Err(e) => {
             app.log.error(&format!("transcription failed: {e}"));
@@ -188,7 +243,7 @@ fn handle_transcribe(app: &App, mut req: Request) {
     let text = words_to_text(&words);
     let elapsed = started.elapsed().as_secs_f32();
     app.log.info(&format!(
-        "Transcribed {duration:.2}s audio (fa) in {elapsed:.2}s (RTF {:.3}): {}",
+        "Transcribed {duration:.2}s audio ({lang}) in {elapsed:.2}s (RTF {:.3}): {}",
         if duration > 0.0 { elapsed / duration } else { 0.0 },
         text.chars().take(80).collect::<String>()
     ));
@@ -199,7 +254,7 @@ fn handle_transcribe(app: &App, mut req: Request) {
             200,
             json!({
                 "task": "transcribe",
-                "language": "fa",
+                "language": lang,
                 "duration": duration,
                 "text": text,
                 "words": words.iter().map(|w| json!({
@@ -221,7 +276,7 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn settings_page(cfg: &Config, notice: Option<&str>, uptime_secs: u64) -> String {
+fn settings_page(cfg: &Config, notice: Option<&str>, uptime_secs: u64, langs: &[String]) -> String {
     let sel = |v: &str| if cfg.log_level.as_str() == v { " selected" } else { "" };
     let notice_html = notice
         .map(|n| format!("<p class=notice id=notice data-port={}>{}</p>", cfg.port, html_escape(n)))
@@ -233,6 +288,37 @@ fn settings_page(cfg: &Config, notice: Option<&str>, uptime_secs: u64) -> String
     } else {
         format!("{} ساعت و {} دقیقه", uptime_secs / 3600, (uptime_secs % 3600) / 60)
     };
+    let lang_name = |code: &str| -> String {
+        if code == "fa" { return "فارسی".into(); }
+        LANGUAGE_CHOICES.iter().find(|(c, _)| *c == code)
+            .map(|(_, n)| n.to_string()).unwrap_or_else(|| code.to_string())
+    };
+    let installed_html: String = langs.iter().map(|l| {
+        if l == "fa" {
+            format!("<li>{} ({}) — داخلی</li>", lang_name(l), l)
+        } else {
+            format!("<li>{} ({}) <form method=\"post\" action=\"/settings/model/delete\" style=\"display:inline\"><input type=\"hidden\" name=\"language\" value=\"{}\"> <button type=\"submit\" class=\"secondary\">حذف</button></form></li>", lang_name(l), l, l)
+        }
+    }).collect();
+    let mut choices_html: String = ["en-fa", "ta-te-kn-ml"].iter()
+        .filter(|c| !langs.iter().any(|l| l == *c))
+        .map(|c| format!("<option value=\"{c}\">"))
+        .collect();
+    choices_html += &LANGUAGE_CHOICES.iter()
+        .filter(|(c, _)| !langs.iter().any(|l| l == c))
+        .map(|(c, _n)| format!("<option value=\"{c}\">"))
+        .collect::<String>();
+    let chips_html: String = LANGUAGE_CHOICES.iter()
+        .map(|(c, n)| format!("<button type=\"button\" class=\"chip\" data-code=\"{c}\">{n}</button>"))
+        .collect();
+    let test_lang_html: String = langs.iter().map(|l| {
+        let sel = if *l == cfg.default_language { " selected" } else { "" };
+        format!("<option value=\"{l}\"{sel}>{}</option>", lang_name(l))
+    }).collect();
+    let default_lang_html: String = langs.iter().map(|l| {
+        let sel = if *l == cfg.default_language { " selected" } else { "" };
+        format!("<option value=\"{l}\"{sel}>{}</option>", lang_name(l))
+    }).collect();
     format!(
         r#"<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
@@ -250,6 +336,9 @@ button.secondary{{background:#fff;color:#2ea86b}}
 button:disabled{{opacity:.5;cursor:wait}}
 details{{border:1px solid #ddd;border-radius:.8rem;padding:.6rem 1.2rem;margin:.6rem 0}}
 summary{{cursor:pointer;font-weight:700}}
+.chips{{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}}
+.chip{{border:1px solid #bbb;background:#fff;color:#333;border-radius:999px;padding:.25rem .9rem;cursor:pointer;font-size:.95rem;margin:0}}
+.chip.on{{background:#2ea86b;border-color:#2ea86b;color:#fff}}
 code{{background:#f0f0f0;padding:.1rem .4rem;border-radius:.3rem;direction:ltr;display:inline-block}}
 .notice{{background:#e6f4ea;padding:.5rem 1rem;border-radius:.5rem}}
 small{{color:#666}}
@@ -264,11 +353,28 @@ small{{color:#666}}
 <div class="card">
 <h2>تست دیکته</h2>
 <p>دکمه رو بزن، حرف بزن، دوباره بزن تا متن رو ببینی. نیازی به هیچ برنامه‌ی دیگه‌ای نیست.</p>
+<label>زبان تست</label>
+<select id="testLang">{test_lang_html}</select>
 <button id="recBtn" type="button">🎙 شروع ضبط</button>
 <p id="status"><small>آماده‌ام.</small></p>
 <div id="result"></div>
 </div>
 {notice_html}
+<div class="card">
+<h2>زبان‌ها</h2>
+<p>زبان‌های نصب‌شده:</p>
+<ul>{installed_html}</ul>
+<form method="post" action="/settings/model/add" enctype="multipart/form-data">
+<label>افزودن مدل زبان دیگر</label>
+<p><small>فایل مدل زبان موردنظرت را از <a href="https://github.com/dkaraush/tinyasr">مخزن tinyasr</a> دانلود کن (مدل آماده‌ی ۷۵ زبان دارد)، یا هر مدل سازگار دیگری که پیدا کردی. بعد اینجا زبانش را مشخص کن و فایل را انتخاب کن؛ بقیه‌اش با من.</small></p>
+<label>کد زبان مدل</label>
+<input name="language" id="langValue" placeholder="مثلاً en یا en-fa یا ta-te-kn-ml" required>
+<small>کد زبان‌ها را با خط تیره جدا کن، دقیقاً همان‌طور که روی اسم فایل مدل است. صحت کد با خودت است. یا از برچسب‌های زیر انتخاب کن تا خودم برایت بنویسم:</small>
+<div class="chips" id="langChips">{chips_html}</div>
+<input type="file" name="file" accept=".tzf,.gz" required>
+<button type="submit">نصب مدل</button>
+</form>
+</div>
 <form method="post" action="/settings">
 <label>آدرس گوش دادن (host)</label>
 <input name="host" value="{host}">
@@ -287,7 +393,10 @@ small{{color:#666}}
 <input name="beam" type="number" min="1" max="16" value="{beam}">
 <label>کلمات خاص (prompt)</label>
 <input name="prompt" value="{prompt}">
-<small>کلماتی که همیشه در دیکته‌تان می‌آیند، مثل اسم‌های خاص.</small>
+<small>اسم‌ها و کلمات خاصی که زیاد می‌گویی را با فاصله یا ویرگول جدا کن، مثلاً: ذاکر، وکالینوکس، شنوا. مدل را به شنیدن همین‌ها حساس می‌کند.</small>
+<label>زبان پیش‌فرض</label>
+<select name="default_language">{default_lang_html}</select>
+<small>وقتی برنامه‌ی دیکته زبان مشخص نمی‌کند، این زبان استفاده می‌شود.</small>
 <button type="submit">ذخیره تنظیمات</button>
 </form>
 <p><small>با زدن ذخیره، Voxlite خودش راه‌اندازی مجدد می‌شود و این صفحه برمی‌گردد.</small></p>
@@ -359,6 +468,23 @@ if(noticeEl&&noticeEl.textContent.includes('راه‌اندازی مجدد')){{
   const target='http://127.0.0.1:'+noticeEl.dataset.port;
   const poll=setInterval(async()=>{{try{{await fetch(target+'/',{{mode:'no-cors'}});clearInterval(poll);location.href=target+'/settings';}}catch(e){{}}}},700);
 }}
+const chipsBox=document.getElementById('langChips');
+if(chipsBox){{
+  const input=document.getElementById('langValue');
+  const codes=()=>input.value.split('-').map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const syncChips=()=>{{
+    const cur=codes();
+    chipsBox.querySelectorAll('.chip').forEach(el=>el.classList.toggle('on',cur.includes(el.dataset.code)));
+  }};
+  chipsBox.querySelectorAll('.chip').forEach(el=>el.onclick=()=>{{
+    let cur=codes();
+    if(cur.includes(el.dataset.code))cur=cur.filter(c=>c!==el.dataset.code);
+    else cur.push(el.dataset.code);
+    input.value=cur.join('-');
+    syncChips();
+  }});
+  input.oninput=syncChips;
+}}
 const btn=document.getElementById('recBtn'),st=document.getElementById('status'),res=document.getElementById('result');
 let recorder=null,chunks=[];
 function wavBlob(buffer){{
@@ -390,7 +516,7 @@ btn.onclick=async()=>{{
         const audio=await ctx.decodeAudioData(raw);
         const form=new FormData();
         form.append('file',wavBlob(audio),'test.wav');
-        form.append('language','fa');
+        form.append('language',document.getElementById('testLang').value);
         const r=await fetch('/v1/audio/transcriptions',{{method:'POST',body:form}});
         const j=await r.json();
         res.textContent=j.text||JSON.stringify(j);
@@ -414,6 +540,10 @@ btn.onclick=async()=>{{
         threads = cfg.threads,
         beam = cfg.beam,
         prompt = html_escape(&cfg.prompt),
+        installed_html = installed_html,
+        chips_html = chips_html,
+        test_lang_html = test_lang_html,
+        default_lang_html = default_lang_html,
     )
 }
 
@@ -436,7 +566,7 @@ fn handle_settings(app: &App, req: Request, notice: Option<&str>) {
             }
         }
     }
-    respond_html(req, 200, settings_page(&app.cfg, notice.or(owned.as_deref()), app.started.elapsed().as_secs()));
+    respond_html(req, 200, settings_page(&app.cfg, notice.or(owned.as_deref()), app.started.elapsed().as_secs(), &app.langs()));
 }
 
 fn url_decode(s: &str) -> String {
@@ -519,6 +649,7 @@ fn handle_settings_save(app: &App, mut req: Request) {
                 }
             }
             "prompt" => cfg.prompt = v,
+            "default_language" => cfg.default_language = normalize_lang(&v, "fa"),
             _ => {}
         }
     }
@@ -527,7 +658,7 @@ fn handle_settings_save(app: &App, mut req: Request) {
     if cfg.host != app.cfg.host || cfg.port != app.cfg.port {
         let addr = format!("{}:{}", cfg.host, cfg.port);
         if std::net::TcpListener::bind(&addr).is_err() {
-            return respond_html(req, 200, settings_page(&cfg, Some(&format!("آدرس {addr} اشغال است یا معتبر نیست. یک پورت دیگر انتخاب کنید؛ چیزی ذخیره نشد.")), app.started.elapsed().as_secs()));
+            return respond_html(req, 200, settings_page(&cfg, Some(&format!("آدرس {addr} اشغال است یا معتبر نیست. یک پورت دیگر انتخاب کنید؛ چیزی ذخیره نشد.")), app.started.elapsed().as_secs(), &app.langs()));
         }
     }
     // Layer 2: keep the last working config for automatic fallback.
@@ -535,11 +666,115 @@ fn handle_settings_save(app: &App, mut req: Request) {
     match config::save(&cfg) {
         Ok(path) => {
             app.log.info(&format!("Settings saved to {}", path.display()));
-            respond_html(req, 200, settings_page(&cfg, Some("ذخیره شد، دارم خودم را راه‌اندازی مجدد می‌کنم…"), app.started.elapsed().as_secs()));
+            respond_html(req, 200, settings_page(&cfg, Some("ذخیره شد، دارم خودم را راه‌اندازی مجدد می‌کنم…"), app.started.elapsed().as_secs(), &app.langs()));
             restart_self(app);
         }
-        Err(e) => respond_html(req, 500, settings_page(&cfg, Some(&format!("خطا در ذخیره: {e}")), app.started.elapsed().as_secs())),
+        Err(e) => respond_html(req, 500, settings_page(&cfg, Some(&format!("خطا در ذخیره: {e}")), app.started.elapsed().as_secs(), &app.langs())),
     }
+}
+
+
+const LANGUAGE_CHOICES: &[(&str, &str)] = &[
+    ("fa", "فارسی"), ("en", "انگلیسی (English)"), ("ar", "عربی (العربية)"), ("tr", "ترکی (Türkçe)"),
+    ("de", "آلمانی (Deutsch)"), ("fr", "فرانسوی (Français)"), ("es", "اسپانیایی (Español)"),
+    ("ru", "روسی (Русский)"), ("it", "ایتالیایی (Italiano)"), ("pt", "پرتغالی (Português)"),
+    ("nl", "هلندی (Nederlands)"), ("pl", "لهستانی (Polski)"), ("uk", "اوکراینی (Українська)"),
+    ("hi", "هندی (हिन्दी)"), ("ur", "اردو"), ("zh", "چینی (中文)"), ("ja", "ژاپنی (日本語)"),
+    ("ko", "کره‌ای (한국어)"), ("sv", "سوئدی (Svenska)"), ("da", "دانمارکی (Dansk)"),
+    ("fi", "فنلاندی (Suomi)"), ("cs", "چکی (Čeština)"), ("el", "یونانی (Ελληνικά)"),
+    ("he", "عبری (עברית)"), ("id", "اندونزیایی (Indonesia)"), ("vi", "ویتنامی (Tiếng Việt)"),
+];
+
+fn handle_model_add(app: &App, mut req: Request) {
+    if !is_loopback(&req) {
+        return error_json(req, 403, "settings are only available from this computer");
+    }
+    let content_type = req.headers().iter()
+        .find(|h| h.field.as_str().to_ascii_lowercase() == "content-type")
+        .map(|h| h.value.as_str().to_string()).unwrap_or_default();
+    let boundary = content_type.split(';')
+        .find_map(|p| p.trim().strip_prefix("boundary="))
+        .map(|b| b.trim_matches('"').to_string());
+    let Some(boundary) = boundary else {
+        return error_json(req, 400, "expected multipart/form-data");
+    };
+    let mut body = Vec::new();
+    if req.as_reader().take(200 * 1024 * 1024).read_to_end(&mut body).is_err() {
+        return error_json(req, 400, "could not read upload");
+    }
+    let parts = match parse_multipart(&body, &boundary) {
+        Ok(p) => p,
+        Err(e) => return error_json(req, 400, &e),
+    };
+    let field = |name: &str| parts.iter().find(|p| p.name == name)
+        .map(|p| String::from_utf8_lossy(&p.data).trim().to_string());
+    let lang = normalize_lang(&field("language").unwrap_or_default(), "");
+    let valid_code = !lang.is_empty() && lang.len() <= 20
+        && lang.split('-').all(|p| (2..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphabetic()));
+    if !valid_code || lang == "fa" {
+        return handle_settings(app, req, Some("زبان مدل را انتخاب کنید. فارسی از قبل نصب است."));
+    }
+    let Some(file) = parts.iter().find(|p| p.name == "file" && !p.data.is_empty()) else {
+        return handle_settings(app, req, Some("فایل مدل را انتخاب کنید."));
+    };
+    // Accept raw .tzf or gzipped .tzf.gz (as upstream ships them).
+    let bytes: Vec<u8> = if file.data.starts_with(&[0x1f, 0x8b]) {
+        use std::io::Read as _;
+        let mut out = Vec::new();
+        match flate2::read::GzDecoder::new(&file.data[..]).read_to_end(&mut out) {
+            Ok(_) => out,
+            Err(_) => return handle_settings(app, req, Some("فایل مدل خوانا نیست (gzip خراب است).")),
+        }
+    } else {
+        file.data.clone()
+    };
+    // Same set of languages in another order is the same model.
+    let mut wanted: Vec<&str> = lang.split('-').collect();
+    wanted.sort_unstable();
+    if app.models.keys().any(|k| {
+        let mut have: Vec<&str> = k.split('-').collect();
+        have.sort_unstable();
+        have == wanted
+    }) {
+        return handle_settings(app, req, Some("مدلی با همین زبان‌ها قبلاً نصب شده است."));
+    }
+    // Validate before installing: it must load as a tinyasr model.
+    if let Err(e) = tinyasr::Models::load(tinyasr::Files { asr: &bytes, vad: crate::VAD }) {
+        app.log.error(&format!("rejected uploaded model for {lang}: {e}"));
+        return handle_settings(app, req, Some("این فایل مدل معتبر tinyasr نیست؛ چیزی نصب نشد."));
+    }
+    let Some(dir) = config::models_dir() else {
+        return handle_settings(app, req, Some("پوشه‌ی مدل‌ها پیدا نشد."));
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return handle_settings(app, req, Some("ساختن پوشه‌ی مدل‌ها ممکن نشد."));
+    }
+    let dest = dir.join(format!("{lang}.tzf"));
+    if std::fs::write(&dest, &bytes).is_err() {
+        return handle_settings(app, req, Some("نوشتن فایل مدل ممکن نشد."));
+    }
+    app.log.info(&format!("Installed language model {lang} ({} bytes)", bytes.len()));
+    respond_html(req, 200, settings_page(&app.cfg, Some(&format!("مدل زبان «{lang}» نصب شد، دارم خودم را راه‌اندازی مجدد می‌کنم…")), app.started.elapsed().as_secs(), &app.langs()));
+    restart_self(app);
+}
+
+fn handle_model_delete(app: &App, mut req: Request) {
+    if !is_loopback(&req) {
+        return error_json(req, 403, "settings are only available from this computer");
+    }
+    let mut body = String::new();
+    let _ = req.as_reader().take(4096).read_to_string(&mut body);
+    let lang = body.split('&').find_map(|p| p.strip_prefix("language="))
+        .map(|v| normalize_lang(&url_decode(v), "")).unwrap_or_default();
+    if lang.is_empty() || lang == "fa" {
+        return handle_settings(app, req, Some("مدل فارسی داخلی است و حذف نمی‌شود."));
+    }
+    if let Some(dir) = config::models_dir() {
+        let _ = std::fs::remove_file(dir.join(format!("{lang}.tzf")));
+    }
+    app.log.info(&format!("Removed language model {lang}"));
+    respond_html(req, 200, settings_page(&app.cfg, Some(&format!("مدل زبان «{lang}» حذف شد، دارم خودم را راه‌اندازی مجدد می‌کنم…")), app.started.elapsed().as_secs(), &app.langs()));
+    restart_self(app);
 }
 
 fn handle(app: &App, req: Request) {
@@ -553,7 +788,7 @@ fn handle(app: &App, req: Request) {
                 "status": "ok",
                 "service": "Voxlite",
                 "model": MODEL_ID,
-                "languages": ["fa"],
+                "languages": app.models.keys().collect::<Vec<_>>(),
             }),
         ),
         (Method::Get, "/v1/models") => respond_json(
@@ -561,12 +796,14 @@ fn handle(app: &App, req: Request) {
             200,
             json!({
                 "object": "list",
-                "data": [{ "id": MODEL_ID, "object": "model", "owned_by": "local" }],
+                "data": app.models.keys().map(|l| json!({ "id": format!("voxlite-{l}"), "object": "model", "owned_by": "local" })).collect::<Vec<_>>(),
             }),
         ),
         (Method::Post, "/v1/audio/transcriptions") => handle_transcribe(app, req),
         (Method::Get, "/settings") => handle_settings(app, req, None),
         (Method::Post, "/settings") => handle_settings_save(app, req),
+        (Method::Post, "/settings/model/add") => handle_model_add(app, req),
+        (Method::Post, "/settings/model/delete") => handle_model_delete(app, req),
         _ => error_json(req, 404, "not found"),
     }
 }

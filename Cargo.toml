@@ -1,6 +1,6 @@
 [package]
 name = "voxlite"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 license = "MIT"
 description = "Lightweight background speech-to-text API engine (OpenAI-compatible)"
@@ -17,6 +17,7 @@ tinyasr = { path = "vendor/tinyasr" }
 tiny_http = "0.12"
 serde_json = "1"
 hound = "3.5"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [features]
 default = ["ui"]
