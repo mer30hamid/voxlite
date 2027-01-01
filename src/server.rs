@@ -388,7 +388,7 @@ h1{{display:flex;align-items:center;gap:.6rem}}
 .card{{border:1px solid #ddd;border-radius:.8rem;padding:1rem 1.2rem;margin:1rem 0}}
 label{{display:block;margin-top:1rem;font-weight:600}}
 input,select,textarea{{width:100%;padding:.5rem;font-size:1rem;box-sizing:border-box}}
-button{{margin-top:1rem;padding:.6rem 1.6rem;font-size:1rem;cursor:pointer;border-radius:.5rem;border:1px solid #2ea86b;background:#2ea86b;color:#fff}}
+button{{margin-top:1.4rem;padding:.6rem 1.6rem;font-size:1rem;cursor:pointer;border-radius:.5rem;border:1px solid #2ea86b;background:#2ea86b;color:#fff}}
 button.secondary{{background:#fff;color:#2ea86b}}
 button:disabled{{opacity:.5;cursor:wait}}
 details{{border:1px solid #ddd;border-radius:.8rem;padding:.6rem 1.2rem;margin:.6rem 0}}
@@ -398,7 +398,7 @@ summary{{cursor:pointer;font-weight:700}}
 .chip.on{{background:#2ea86b;border-color:#2ea86b;color:#fff}}
 code{{background:#f0f0f0;padding:.1rem .4rem;border-radius:.3rem;direction:ltr;display:inline-block}}
 .notice{{background:#e6f4ea;padding:.5rem 1rem;border-radius:.5rem}}
-small{{color:#666}}
+small{{color:#666;display:block;margin-top:.3rem}}
 #result{{white-space:pre-wrap;background:#f6f6f6;border-radius:.5rem;padding:.8rem;min-height:2.5rem}}
 .langbar{{display:flex;align-items:center;gap:.8rem;margin:.5rem 0 1rem}}
 .langbar label{{margin:0;white-space:nowrap}}
