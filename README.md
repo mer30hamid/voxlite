@@ -6,9 +6,11 @@
 
 ## English
 
-A lightweight background speech-to-text engine with an
-OpenAI-compatible API. Dictation apps such as VocaLinux connect to
-it and get text back, fully offline. Persian works out of the box
+A lightweight local offline speech-to-text API engine with offline
+translation for Windows and Linux, using [TinyASR](https://github.com/dkaraush/tinyasr) and [TinyTranslate](https://github.com/dkaraush/tinytranslate).
+Dictation apps such as VocaLinux connect to it and get text back,
+fully offline — dictate in Persian and get English typed, if you
+want. Persian works out of the box
 with the [Shenava Rizeh 1.6](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
 model on the [tinyasr](https://github.com/dkaraush/tinyasr) engine,
 and you can add models for other languages yourself.
@@ -172,9 +174,12 @@ GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
 
 ## فارسی
 
-موتور سبک و پس‌زمینه‌ی تبدیل گفتار به متن، با API سازگار با OpenAI.
-برنامه‌های دیکته مثل VocaLinux به آن وصل می‌شوند و متن تحویل
-می‌گیرند، کاملاً آفلاین. فارسی از همان اول آماده است، با مدل
+موتور سبک و محلی تبدیل گفتار به متن به صورت آفلاین، با ترجمه‌ی
+آفلاین، برای ویندوز و لینوکس، با استفاده از
+[TinyASR](https://github.com/dkaraush/tinyasr) و
+[TinyTranslate](https://github.com/dkaraush/tinytranslate). برنامه‌های دیکته مثل VocaLinux به آن وصل می‌شوند و
+متن تحویل می‌گیرند، کاملاً آفلاین؛ اگر بخواهید فارسی دیکته کنید و
+انگلیسی تحویل بگیرید. فارسی از همان اول آماده است، با مدل
 [شنوا ریزه ۱٫۶](https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6)
 روی موتور [tinyasr](https://github.com/dkaraush/tinyasr)، و مدل
 زبان‌های دیگر را خودتان می‌توانید اضافه کنید.

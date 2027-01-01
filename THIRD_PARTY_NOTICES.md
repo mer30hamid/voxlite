@@ -17,6 +17,16 @@
   `vendor/tinyasr/UPSTREAM_COMMIT.txt`.
 - License: Apache License 2.0 (see `vendor/tinyasr/LICENSE`).
 
+## tinytranslate
+
+- Project: https://github.com/dkaraush/tinytranslate
+- What is used: the Rust offline translation library, vendored as a
+  sparse copy under `vendor/tinytranslate/`. Translation model packs
+  are not bundled; the user downloads them from the tinytranslate
+  repository when enabling translation, or installs them manually.
+- License: Apache License 2.0, including the model files (see
+  `vendor/tinytranslate/LICENSE`).
+
 ## Silero VAD
 
 - Project: https://github.com/snakers4/silero-vad
@@ -25,5 +35,5 @@
 
 ## Rust crates
 
-tiny_http, serde_json and hound, under their respective MIT/Apache
+tiny_http, serde_json, hound and flate2, under their respective MIT/Apache
 licenses, fetched by Cargo at build time.
