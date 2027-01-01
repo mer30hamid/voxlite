@@ -27,6 +27,10 @@ the top of the settings page. Want another UI language? See
 
 - Persian built in, fast on CPU, fully offline; your voice never
   leaves the computer
+- **Offline, on-device translation**: dictate in Persian and get
+  English text typed, fully on your own computer; the translation
+  model (tinytranslate) is downloaded once when you enable it, and
+  after that everything works offline
 - Add any compatible language model yourself, including
   multi-language models such as `en-fa`
 - OpenAI-compatible API, works with VocaLinux, OpenWhispr,
@@ -188,6 +192,10 @@ GPL-3.0-or-later and the tinyasr library is Apache 2.0; details in
 
 - فارسی داخل برنامه، سریع روی پردازنده و کاملاً آفلاین؛ صدای شما
   از کامپیوتر بیرون نمی‌رود
+- **ترجمه‌ی آفلاین روی خود دستگاه**: فارسی دیکته کنید و متن انگلیسی
+  تحویل بگیرید، کاملاً روی کامپیوتر خودتان؛ مدل ترجمه
+  (tinytranslate) موقع فعال کردن یک بار دانلود می‌شود و بعد از آن
+  همه‌چیز آفلاین کار می‌کند
 - هر مدل زبان سازگاری را خودتان اضافه کنید، از جمله مدل‌های
   چندزبانه مثل `en-fa`
 - API سازگار با OpenAI؛ با VocaLinux و OpenWhispr و TapWisper و

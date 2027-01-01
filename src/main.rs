@@ -267,7 +267,21 @@ fn main() -> ExitCode {
         cfg.threads
     ));
 
-    let app = Arc::new(server::App::new(all_models, model_names, cfg, log));
+    let mut translators = std::collections::HashMap::new();
+    if let Some(dir) = config::translate_dir() {
+        for (src, dst) in &cfg.translate_to {
+            let p = |n: String| dir.join(n);
+            match tinytranslate::Translator::load_files(
+                p("core.ttpack".into()), p(format!("{src}.ttpack")), p(format!("{src}_in.ttpack")),
+                p(format!("{dst}.ttpack")), p(format!("{dst}_out.ttpack"))) {
+                Ok(mut tr) => { tr.set_threads(cfg.threads.max(1));
+                    log.info(&format!("Translation loaded: {src} -> {dst}"));
+                    translators.insert(src.clone(), tr); }
+                Err(e) => log.error(&format!("translation {src}->{dst} not loaded: {e}")),
+            }
+        }
+    }
+    let app = Arc::new(server::App::new(all_models, model_names, translators, cfg, log));
     match server::serve(app) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

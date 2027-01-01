@@ -56,6 +56,7 @@ pub struct Config {
     pub ui_language: String,
     pub replacements: Vec<(String, String)>,
     pub active_models: Vec<(String, String)>,
+    pub translate_to: Vec<(String, String)>,
 }
 
 impl Default for Config {
@@ -74,6 +75,7 @@ impl Default for Config {
             ui_language: "fa".into(),
             replacements: Vec::new(),
             active_models: Vec::new(),
+            translate_to: Vec::new(),
         }
     }
 }
@@ -165,6 +167,7 @@ pub fn apply_file(cfg: &mut Config, text: &str) -> Result<(), String> {
             "ui_language" => cfg.ui_language = unquote(value),
             "replacements" => cfg.replacements = parse_replacements(&unquote(value)),
             "active_models" => cfg.active_models = parse_replacements(&unquote(value)),
+            "translate_to" => cfg.translate_to = parse_replacements(&unquote(value)),
             "max_upload_mb" => {
                 cfg.max_upload_mb = value
                     .parse()
@@ -207,7 +210,7 @@ mod tests {
 /// Serialize back to the `key = value` file format.
 pub fn to_file_text(cfg: &Config) -> String {
     format!(
-        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\nreplacements = \"{}\"\nactive_models = \"{}\"\n",
+        "host = \"{}\"\nport = {}\nlog_level = \"{}\"\nthreads = {}\nbeam = {}\nprompt = \"{}\"\ndefault_language = \"{}\"\nui_language = \"{}\"\nreplacements = \"{}\"\nactive_models = \"{}\"\ntranslate_to = \"{}\"\n",
         cfg.host,
         cfg.port,
         cfg.log_level.as_str(),
@@ -218,6 +221,7 @@ pub fn to_file_text(cfg: &Config) -> String {
         cfg.ui_language,
         cfg.replacements.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join("; ").replace('\\', "\\\\").replace('"', "\\\""),
         cfg.active_models.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join("; "),
+        cfg.translate_to.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join("; "),
     )
 }
 
@@ -259,6 +263,10 @@ pub fn restore_backup(cfg: &Config) -> bool {
 }
 
 /// Where user-added language models live.
+pub fn translate_dir() -> Option<PathBuf> {
+    models_dir().map(|d| d.join("translate"))
+}
+
 pub fn models_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {

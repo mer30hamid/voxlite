@@ -1142,6 +1142,10 @@ name = "tinyasr"
 version = "0.1.0"
 
 [[package]]
+name = "tinytranslate"
+version = "0.2.0"
+
+[[package]]
 name = "tokio"
 version = "1.55.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1275,7 +1279,7 @@ checksum = "0d4a1f349e2ec5ca1ec3dcaa1baae4dac542a45b9d7ea1778f88ab1ed96e48c9"
 
 [[package]]
 name = "voxlite"
-version = "1.2.2"
+version = "1.3.0"
 dependencies = [
  "flate2",
  "hound",
@@ -1284,6 +1288,7 @@ dependencies = [
  "serde_json",
  "tiny_http",
  "tinyasr",
+ "tinytranslate",
  "tray-icon",
  "windows-sys 0.61.2",
 ]

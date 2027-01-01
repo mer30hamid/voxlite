@@ -20,6 +20,7 @@ pub const MODEL_ID: &str = "voxlite-fa";
 pub struct App {
     pub models: std::collections::HashMap<String, tinyasr::Models>,
     pub model_names: Vec<(String, String, bool)>,
+    pub translators: std::collections::HashMap<String, tinytranslate::Translator>,
     pub cfg: Config,
     pub log: Logger,
     infer_lock: Mutex<()>,
@@ -27,8 +28,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(models: std::collections::HashMap<String, tinyasr::Models>, model_names: Vec<(String, String, bool)>, cfg: Config, log: Logger) -> App {
-        App { models, model_names, cfg, log, infer_lock: Mutex::new(()), started: Instant::now() }
+    pub fn new(models: std::collections::HashMap<String, tinyasr::Models>, model_names: Vec<(String, String, bool)>, translators: std::collections::HashMap<String, tinytranslate::Translator>, cfg: Config, log: Logger) -> App {
+        App { models, model_names, translators, cfg, log, infer_lock: Mutex::new(()), started: Instant::now() }
     }
 
     pub fn langs(&self) -> Vec<String> {
@@ -245,6 +246,9 @@ fn handle_transcribe(app: &App, mut req: Request) {
     for (wrong, right) in &app.cfg.replacements {
         text = text.replace(wrong.as_str(), right.as_str());
     }
+    if let Some(tr) = app.translators.get(&model_lang) {
+        text = tr.translate(&text, false);
+    }
     let elapsed = started.elapsed().as_secs_f32();
     app.log.info(&format!(
         "Transcribed {duration:.2}s audio ({lang}) in {elapsed:.2}s (RTF {:.3}): {}",
@@ -280,6 +284,32 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn ram_usage() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            for line in status.lines() {
+                if let Some(rest) = line.strip_prefix("VmRSS:") {
+                    if let Some(kb) = rest.split_whitespace().next().and_then(|v| v.parse::<u64>().ok()) {
+                        return format!("{} MB", kb / 1024);
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+        counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        if unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) } != 0 {
+            return format!("{} MB", counters.WorkingSetSize / (1024 * 1024));
+        }
+    }
+    "-".to_string()
+}
+
 fn settings_page(cfg: &Config, notice: Option<&str>, uptime_secs: u64, langs: &[String], model_names: &[(String, String, bool)]) -> String {
     let sel = |v: &str| if cfg.log_level.as_str() == v { " selected" } else { "" };
     let notice_html = notice
@@ -305,9 +335,24 @@ fn settings_page(cfg: &Config, notice: Option<&str>, uptime_secs: u64, langs: &[
         let delete = if n == "shenava-rizeh-v1.6" { String::new() } else {
             format!("<form method=\"post\" action=\"/settings/model/delete\" style=\"display:inline\"><input type=\"hidden\" name=\"language\" value=\"{l}\"><input type=\"hidden\" name=\"name\" value=\"{n}\"> <button type=\"submit\" class=\"secondary\">حذف</button></form>")
         };
-        format!("<tr><td><b>{n}</b></td><td>{} ({l})</td><td>{status}</td><td>{activate} {delete}</td></tr>", lang_name(l))
+        let src = l.split('-').next().unwrap_or(l);
+        let current = cfg.translate_to.iter().find(|(a, _)| a == src).map(|(_, b)| b.as_str()).unwrap_or("");
+        let mut opts = format!("<option value=\"\">{}</option>", crate::i18n::t(&cfg.ui_language, "translate_off"));
+        for (code, name) in TRANSLATE_TARGETS {
+            if *code == src { continue; }
+            let sel = if *code == current { " selected" } else { "" };
+            opts.push_str(&format!("<option value=\"{code}\"{sel}>{name}</option>"));
+        }
+        let translate_cell = if *active {
+            format!("<select class=\"translateSel\" data-src=\"{src}\">{opts}</select>")
+        } else { "-".to_string() };
+        format!("<tr><td><b>{n}</b></td><td>{} ({l})</td><td>{status}</td><td>{translate_cell}</td><td>{activate} {delete}</td></tr>", lang_name(l))
     }).collect();
-    let installed_html = format!("<table class=\"models\"><thead><tr><th>نام مدل</th><th>زبان</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{rows}</tbody></table><p><small>برای هر زبان فقط یک مدل فعال است؛ مدل‌های دیگر همان زبان غیرفعال‌اند تا وقتی خودت فعالشان کنی.</small></p>");
+    let (s_col_model, s_col_lang, s_col_status, s_col_translate, s_col_actions) = (
+        crate::i18n::t(&cfg.ui_language, "col_model"), crate::i18n::t(&cfg.ui_language, "col_lang"),
+        crate::i18n::t(&cfg.ui_language, "col_status"), crate::i18n::t(&cfg.ui_language, "col_translate"),
+        crate::i18n::t(&cfg.ui_language, "col_actions"));
+    let installed_html = format!("<table class=\"models\"><thead><tr><th>{s_col_model}</th><th>{s_col_lang}</th><th>{s_col_status}</th><th>{s_col_translate}</th><th>{s_col_actions}</th></tr></thead><tbody>{rows}</tbody></table><p><small>برای هر زبان فقط یک مدل فعال است؛ مدل‌های دیگر همان زبان غیرفعال‌اند تا وقتی خودت فعالشان کنی.</small></p>");
     let mut choices_html: String = ["en-fa", "ta-te-kn-ml"].iter()
         .filter(|c| !langs.iter().any(|l| l == *c))
         .map(|c| format!("<option value=\"{c}\">"))
@@ -366,20 +411,21 @@ table.models button{{margin:0;padding:.25rem .8rem;font-size:.9rem}}
 .tab.on{{color:#1a7a4a;font-weight:700;box-shadow:inset 0 -3px #2ea86b}}
 .rec{{background:#d33!important;border-color:#d33!important}}
 </style></head><body>
-<h1><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAOR0lEQVR4nO2dX2wcx33HP7+ZPf6TSEWpZFFGGokCJQV8KYID2kiFxdpF7SaunLzQaVM0QBA3RWHkoUiaPgQo6rp9cdOnOEDbFOiD29QogTi2I6dJDDh0ksYVwiDJgxCTLC05kkWWslSdSIq825lfH3bvePxzFP8c72739gNIIO/2uDvz+87M7zuzNwsZbY202XmTgDb7AuqNAMLwcEA+n2v2xbQ8K/VkKdfdHrKXf9wyPCyMjYVr3xgcHOy7Za2qc1lPUIW93eHn5i7Nr3sjn88xPh6yB71DvQMgDA9bxsYc8cUeHhraH4Rhl5bkT1ANVPWMMeaMqnoUU+fzJxpFi6j+ow2CkvrwR/sC3piamipUDhgeDhgbU8DV65z1FIABfPmXo8c/8LAahnH+CYQeY+x+BFQV9R5EUjja7RIBIwZE8C5ERAre6xsG/Z7m9J9npqbmVh+9+xqshwAsUeB1/6lTh3qX9TMeOWeseUQQvPeAgmrUhYkYyFp+TVSdgopIDkCMQRCcc3NizVfF6+vXL7/5baAuQ8MuBTBiYdQBHBk4fV7QfzFif0VR1HtVVScitj7najvKQfWoKmICYwyKos6/bLrNp975xS/ejY/ZcW+wm6AYwN83MPg7RoLPieojAOp9KW7ldvOPZ2yTSoMSMeK9f1eEL88cm/hbxgiJ6nvbucFOBFC2Jv7IwAd+z6DfQMSq91r1fsbe4gBrgxwuLF1YDBc/Wbh69SY7EMF2x2JDlOmb/uOnXjLCy6oq6lxIAzxrRgULaFgqlkTMoz25fZP9x05+BHDbnWvZTsDKYpH+46deNMY+6l3oWBnjM5qCOhFjAeed/+js25MX4uSwtJVPb1UA5dZdHfwScaaa0XQ8CCKoev/YzJXJV7Yqgq0IIJrcAfqvXP9GFvyWpSKCSk8wMmIZHd00J7i3AKLZp7D/2MmXTBCc92EW/BbGA4iIhqK/NTc98YNy/Gp94F4CsIA78quD500ueEmdLyFkwW9lVEOxNlDvvz9z7OhDANVT82up7QJGRiygRwdOPmAC+3X1PkQI9uKaM+qISKDOOWPsA/2X3/k6Y2MhIyM143wvG+i9l6cRCVCFzOYlAxHrnSsZa8/3Hz95jtFRx/Dwho23VkAt4O47fvoxK7yoXh2SzewlClUn1oo6/0M90PXh2dOnlxgdjRdmVtioB4hm+U6cuE/Qf1dFkazlJw4Rq845EwQPcPvunzM6quTz63qB9QKIDzIu+IS1thv14YbHZbQ+IoF3ToEnGRoK4pXDVY15fWBPnPCAevTDqiobHpORFARVb4zpO3q39BuArk0IVwc3njg4fHzwYWPtw+p8NtWbeBREOryXv9lonWC1AKanDSAG+V0RUVC/9gOpwQhiDWINmBSnOCJGvaqgHzpy69bBeGawUuBqAQjj46XDQ0P7ROUPvfOCSCp9vwQGv1gkvLlAeHMBv1hEgtSOdIL60ATW4oNPAVQng+sCHIRhl0JPAy+woYgRSv87z4EHT9Lza+8DYPFnV7n92iS5Q/tQn9YbFcUK+h7WJIErv8SrR/0DJ79oTPC0D8MwdXP+qqhTDv1+nsN/9OsE74l0Hv7fInPPXeTG8+OIleiG1XShIKLqbxStG7w1PX2b+Daydf2eqqyzCqnACH7Z0Xv2BP2fPQcilG7MU7oxDyL0f/YcvWdP4JddanMCgc5bBw8uVr+2IoDxccfgYCeqD6pX4vv60oGAlhzBgW7u//xD+EIRnEcCE439zuMLRe7//EMEB7rRkkthE1CHmI7D795+MH7BVP4jnv076H2XwEMazfunRwBlrEB5jK/u5ss/e42OSR/RfIA1nVYlWiHM51cJIDrKGEVkoQkXuCvKdk7sPTS72W2rsuaYjUiDdVwT3/U2TzFJ6f7ECOqV8NZiFDgB29dVeb2u5woMbn4ZXY7urZDOALu/Ew0TN1WyqpUk1ueLFdx8EdOd48gTZyEwEHpu/MdPcAtF7P4O1NVHBGm2jokUgJgo+N2nj9D/5Dl6zw6gRYd0WPbl38/MV17n7puz2H0duw+OKr7oOfKZ31xnHbtSYB2Tl+gJqFdMd0cl+KWZO4S371KauUPv2QH6nzyH6Y6Dv6vvPqXfOiZOAGIMrrDEocc/SO+ZAYozBaTDRslZh6U4U6D3zACHHv8grrCEmJ0WUdrCOiZOABWsoKFbl/mLNWjo6mfnUm4dWy4HqA6ouk0ybKX2uFvPvQd2ax3ZRpmaQMsIoJGWrlEkoUwtIYBGWrpGkZQyNV0ADbV0DSJJZWquAGpYOqyAU3rPDgBw5S9e3L2laxQ7KVMTNdBUF9A4S9c4klam1qjRRlm6RpKQMu3dEGAEiW2aqq546Y1olKVrJLst03bqbxfsiQBStHLWFBpZf3UXQJpXzhpBo+uvvgJI+crZntOE+qtfEtgGK2d7SpPqrz4CyG663B1NrL/62sCUr5ztOU2ov/oKoA4rZ21NE+qvNSaCMppGJoA2JxNAm5MJoM3JBNDmZAJoczIBtDmZANqcTABtTiaANicTQJuTCaDNyQTQ5mQCaHMyAbQ5mQDanEwAbU4mgDYnE0CbkwmgzckE0OZkAmhzMgG0OZkA2pxMAG1O/QWw2deXs6+G35sG1199BWAE05MjftD0alSj97JvBtemCfVXHwFotPeNv7PE/I9/iXQGqPfR99gU1HukM2D+x7/E31mK9s3JOoMVmlh/ddwfINoG9dozr1KaLWB7uyK1GsH2dlGaLXDtmVejrVKzzGM9Taq/+v0pD9Jh0VLI1Ke/RmFsEi05tOQojE0y9emvoaUQ6bCQbRW0nibVX523iAEE/MIyV//6W9jeTgDcnWXU+ejis66/Nk2ov/rvEqYgHQGoEhaWgPJDnYKNk5uM1TS4/vZmn8D4QivP41U2v3ivtZWtJNM+7qZM262/XbC3ewVv5ZpVMd25qLBrC6mKBAbTXcMatSr1KlMDitzUfFxVkc6AhZ9eI7y1iOTsSsvwiuQs4a1FFn56LbJGCRBB0srUXEPmFbuvk9uvTTD33EVsX3e0r74IBAbb183ccxe5/doEdl9nMoaChJWp6c8LUOfJHdrHjefHWX77Jvd/7rejSjHC1ae/xZ3/eivaIbPFHrWyGUkqU9MFANH++mINhdf/h8WfXas8XSO8vYTpDBK5vWxSytQSAgBAwPTkcHdLUXIk8bx4i1TUjkhAmVpHABAlSVaobIp3r5WxRlnH3azQbadMTaC1BACtZx3rsULXWjFfReKWZRpns7QtVjgTJ4CG2qw2WOFM5GVX26wrX3gBv1jELyzjF4tc+cIL3Hh+vD42qw1WOFsvB9giDbNZKV/hTKwAgMbZrBSvcG4gADWJeprDdm3WTi1dA1fo9hJVXTXsr/pFrFWFpcZeUh3Qqn+bUS9Ll7y4l1HWxNdU3sjnc++++eY8yD8Ya0A1bPz17RHZTauKmJwPXcF0ylcBGB8PYb0LUBFNdl5QizawdPdGe4oiy9WvrBR1fNwDCOZ73vu7iFjS1A7awNJtghcRVHj1oHNFquJePeBFz7EeGuroXyjdQUxHPFgmKCPcAkL0KHdrUmfpaqJaNLlchw/Dv5q5PPEUQ0MdXLpUhLWd3ciIfV+hYEHGxAiopq8tlC2dEcLCUmTrjMQ2r9kXt1dIoM4VUS4CcOmSK79TLQBletpcvXr1rsAr8YOL0ycAWGXpVmxdaqOviBjvfWHm+NHvxq9V4rq6B4gzQ835f3Ohm0NMjhS3i4Rbuq2h6owRJyLPMjamDA8HVJV6nQsgn8/NTE3NIfqvxhpNlR1sPxQx1jvnTJd5FnCMjbnqA9YbnhMnPIBH/xNVAUmtKUo9ql6MEUXeeMeYO4yMrHN264M7OuoAM3d56jveuZfEGIvi1h2X0eooIqB+wVi+WM7617JZ6xY51PcHqv5m/OzatI+W6UI1NNYaVX3m+vTED8jnc3HjXkUtAXjy+eD6+PhdVf2yDazNcoFE4TE25527u9gTPAvYcoK/lto9QPQBw4Huv3Nh+E0x1qKaDQWtj6I4QedV/McLly7drLy+AZsNAQro7M9/viDLdz6u6pcQY0nr3EBaUIo2F+RU9Uuzb019k3w+B7VzuHtl+J6REXv9+vUl9fq4CC6eGc5E0Iqoloy1nS4ML2hf15fI53O1uv4yW53nt4A78v6TjxprXlRF4h4ls4itgmrJ2CDnvbswc3nio0StPlrf2YStBtCRz+dm3568oN4/JhL/0SwxbAlUWV4TfCWK7T2d2/ZW+qIupdR/7ORHxJiXQYx6FyKSznsIWh8F1NrAOBdWBx+2OExvrwsfHy+Rz+dmrky+4px/REW/a6wNYneQOYTGoaiWRIyg+DAsPTVz7OjHWInBlnO0na712/hktv/4qRfEmPMoeO9KEvUG6bqHoHVQUA9ijbF49TdV/CdnpycvsNLlb2vCbqdJnINoXnnm8sRjeB5R0e8EQS5HJfFQt92LyaiJgoaAiAks4JwLn1pYllOz05MXYqvn2UF916OlljNNe2Tg9F/i9U9F5LAYiW68REMUrcoTst5hcypjuKp6EckhghFBvRZU5EdC+PfX35oqr+0bdmHL6xWM8pDAewcH+zpDe0ZF/kxUz4iRPhC8xnfhoqhqKVPBhghigvgeDsQYvHOockNEn5UOvnJ9YuIGQJXH31UvW884CAxbGKtYw/7BwcNSkiecSK+gfywqHYj0GWvjb/LU8expQME7VxAjePU/tMb+t3f+olsMvj83d2k+PkqIWn1dku69CMGGF/jewcE+gM4w+JAYznjvPdlE0ipEtSgl+089PWFpamqqsPrd4QDGEpdXCfl8Lr4NKWO7RMmdZQ/7ykZ2wuVzGfL5rOXXYmXuPlEtPSOh/D89brnWZ7lXPwAAAABJRU5ErkJggg==" alt="" width="40" height="40" style="border-radius:9px"> Voxlite <small>v{version}</small></h1>
+<h1><img src="data:image/png;base64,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" alt="" width="40" height="40" style="border-radius:9px"> Voxlite <small>v{version}</small> <button type="button" id="updateBtn" class="secondary" style="font-size:.85rem;padding:.3rem .9rem">{s_check_update}</button> <span id="updateResult"></span></h1>
 <form method="post" action="/settings" class="langbar">
 <label>🌐 زبان رابط کاربری (Select language)</label>
 <select name="ui_language" onchange="this.form.submit()">{ui_lang_html}</select>
 </form>
 <div class="card">
 <b>{s_server_ok}</b><br>
-{s_model_line} {port} {s_uptime} {uptime}
+{s_model_line} {port} {s_uptime} {uptime} · {s_ram} {ram}
 </div>
 {notice_html}
 <nav class="tabs">
 <button type="button" data-tab="settings" class="tab on">⚙️ {s_tab_settings}</button>
 <button type="button" data-tab="test" class="tab">🎙 {s_tab_test}</button>
 <button type="button" data-tab="help" class="tab">📖 {s_tab_help}</button>
+<button type="button" data-tab="about" class="tab">ℹ️ {s_tab_about}</button>
 </nav>
 <section id="tab-settings" class="panel">
 <div class="card">
@@ -441,6 +487,21 @@ table.models button{{margin:0;padding:.25rem .8rem;font-size:.9rem}}
 <section id="tab-help" class="panel" hidden>
 {help_html}
 </section>
+<section id="tab-about" class="panel" hidden>
+<div class="card">
+<h2>Voxlite v{version}</h2>
+<p>{s_about_desc}</p>
+<p><b>{s_about_links}</b></p>
+<ul>
+<li><a href="https://github.com/mer30hamid/voxlite">Voxlite on GitHub</a></li>
+<li><a href="https://github.com/dkaraush/tinyasr">tinyasr</a> — {s_about_asr} (<a href="https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models">{s_about_models}</a>)</li>
+<li><a href="https://github.com/dkaraush/tinytranslate">tinytranslate</a> — {s_about_translate} (<a href="https://github.com/dkaraush/tinytranslate/tree/main/models">{s_about_models}</a>)</li>
+<li><a href="https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6">Shenava Rizeh 1.6</a> — {s_about_shenava}</li>
+</ul>
+<p><b>{s_about_license}</b></p>
+<p>{s_about_license_text}</p>
+</div>
+</section>
 <script>
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{{
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));
@@ -449,6 +510,34 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{{
 }});
 const savedTab=localStorage.getItem('voxlite-tab');
 if(savedTab){{const b=document.querySelector('.tab[data-tab="'+savedTab+'"]');if(b)b.click();}}
+document.querySelectorAll('.translateSel').forEach(sel=>sel.onchange=async()=>{{
+  const src=sel.dataset.src, dst=sel.value;
+  const installed = await (await fetch('/settings/translate/installed?src='+src+'&dst='+dst)).text();
+  if(dst && installed!=='yes'){{
+    if(!confirm('{s_translate_confirm}'.replace('{{dst}}', sel.options[sel.selectedIndex].text))) {{ location.reload(); return; }}
+  }}
+  sel.disabled = true;
+  const note = document.createElement('span');
+  note.textContent = ' ⏳ {s_translate_downloading}';
+  sel.after(note);
+  const r = await fetch('/settings/translate/set', {{method:'POST', headers:{{'Content-Type':'application/x-www-form-urlencoded'}}, body:'src='+src+'&dst='+dst}});
+  alert(await r.text());
+  location.reload();
+}});
+document.getElementById('updateBtn').onclick=async()=>{{
+  const el=document.getElementById('updateResult');
+  el.textContent='⏳';
+  try{{
+    const r=await fetch('https://api.github.com/repos/mer30hamid/voxlite/releases/latest');
+    const j=await r.json();
+    const latest=(j.tag_name||'').replace(/^v/,'');
+    const cur='{version}';
+    const newer=latest.split('.').map(Number).join(',')>cur.split('.').map(Number).join(',');
+    el.innerHTML = newer
+      ? '<a href="'+j.html_url+'" target="_blank">{s_update_available} v'+latest+'</a>'
+      : '{s_update_latest}';
+  }}catch(e){{ el.textContent='{s_update_failed}'; }}
+}};
 const noticeEl=document.getElementById('notice');
 if(noticeEl&&noticeEl.textContent.includes('{s_restarting}')){{
   const target='http://127.0.0.1:'+noticeEl.dataset.port;
@@ -528,6 +617,7 @@ btn.onclick=async()=>{{
         host = html_escape(&cfg.host),
         port = cfg.port,
         uptime = uptime,
+        ram = ram_usage(),
         sel_info = sel("info"),
         sel_debug = sel("debug"),
         sel_off = sel("off"),
@@ -543,6 +633,7 @@ btn.onclick=async()=>{{
         s_server_ok = crate::i18n::t(&cfg.ui_language, "server_ok"),
         s_model_line = crate::i18n::t(&cfg.ui_language, "model_line"),
         s_uptime = crate::i18n::t(&cfg.ui_language, "uptime"),
+        s_ram = crate::i18n::t(&cfg.ui_language, "ram"),
         s_test_title = crate::i18n::t(&cfg.ui_language, "test_title"),
         s_test_desc = crate::i18n::t(&cfg.ui_language, "test_desc"),
         s_test_lang = crate::i18n::t(&cfg.ui_language, "test_lang"),
@@ -576,6 +667,21 @@ btn.onclick=async()=>{{
         s_tab_settings = crate::i18n::t(&cfg.ui_language, "tab_settings"),
         s_tab_test = crate::i18n::t(&cfg.ui_language, "tab_test"),
         s_tab_help = crate::i18n::t(&cfg.ui_language, "tab_help"),
+        s_translate_confirm = crate::i18n::t(&cfg.ui_language, "translate_confirm"),
+        s_translate_downloading = crate::i18n::t(&cfg.ui_language, "translate_downloading"),
+        s_tab_about = crate::i18n::t(&cfg.ui_language, "tab_about"),
+        s_about_desc = crate::i18n::t(&cfg.ui_language, "about_desc"),
+        s_about_links = crate::i18n::t(&cfg.ui_language, "about_links"),
+        s_about_asr = crate::i18n::t(&cfg.ui_language, "about_asr"),
+        s_about_translate = crate::i18n::t(&cfg.ui_language, "about_translate"),
+        s_about_models = crate::i18n::t(&cfg.ui_language, "about_models"),
+        s_about_shenava = crate::i18n::t(&cfg.ui_language, "about_shenava"),
+        s_about_license = crate::i18n::t(&cfg.ui_language, "about_license"),
+        s_about_license_text = crate::i18n::t(&cfg.ui_language, "about_license_text"),
+        s_check_update = crate::i18n::t(&cfg.ui_language, "check_update"),
+        s_update_available = crate::i18n::t(&cfg.ui_language, "update_available"),
+        s_update_latest = crate::i18n::t(&cfg.ui_language, "update_latest"),
+        s_update_failed = crate::i18n::t(&cfg.ui_language, "update_failed"),
         s_save = crate::i18n::t(&cfg.ui_language, "save"),
         s_save_note = crate::i18n::t(&cfg.ui_language, "save_note"),
         s_transcribing = crate::i18n::t(&cfg.ui_language, "transcribing"),
@@ -726,6 +832,12 @@ fn handle_settings_save(app: &App, mut req: Request) {
 }
 
 
+const TRANSLATE_TARGETS: &[(&str, &str)] = &[
+    ("en", "English"), ("ar", "العربية"), ("tr", "Türkçe"), ("de", "Deutsch"),
+    ("fr", "Français"), ("es", "Español"), ("ru", "Русский"), ("it", "Italiano"),
+    ("pt", "Português"), ("nl", "Nederlands"), ("fa", "فارسی"),
+];
+
 const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("fa", "فارسی"), ("en", "انگلیسی (English)"), ("ar", "عربی (العربية)"), ("tr", "ترکی (Türkçe)"),
     ("de", "آلمانی (Deutsch)"), ("fr", "فرانسوی (Français)"), ("es", "اسپانیایی (Español)"),
@@ -809,6 +921,71 @@ fn handle_model_add(app: &App, mut req: Request) {
     restart_self(app);
 }
 
+fn translate_packs_present(src: &str, dst: &str) -> bool {
+    if dst.is_empty() { return true; }
+    let Some(dir) = config::translate_dir() else { return false };
+    ["core".to_string(), src.to_string(), format!("{src}_in"), dst.to_string(), format!("{dst}_out")]
+        .iter().all(|n| dir.join(format!("{n}.ttpack")).exists())
+}
+
+fn handle_translate_installed(app: &App, req: Request) {
+    let _ = app;
+    let url = req.url().to_string();
+    let get = |k: &str| url.split(['?', '&']).find_map(|p| p.strip_prefix(&format!("{k}="))).unwrap_or("").to_string();
+    let yes = translate_packs_present(&get("src"), &get("dst"));
+    let _ = req.respond(Response::from_string(if yes { "yes" } else { "no" }));
+}
+
+fn handle_translate_set(app: &App, mut req: Request) {
+    if !is_loopback(&req) {
+        return error_json(req, 403, "settings are only available from this computer");
+    }
+    let mut body = String::new();
+    let _ = req.as_reader().take(4096).read_to_string(&mut body);
+    let get = |k: &str| body.split('&').find_map(|p| p.strip_prefix(&format!("{k}=")))
+        .map(|v| url_decode(v)).unwrap_or_default();
+    let (src, dst) = (get("src"), get("dst"));
+    let fa = app.cfg.ui_language == "fa";
+    if !dst.is_empty() && !translate_packs_present(&src, &dst) {
+        // User explicitly confirmed the download in the settings page.
+        let Some(dir) = config::translate_dir() else {
+            let _ = req.respond(Response::from_string("error"));
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        for name in ["core".to_string(), src.clone(), format!("{src}_in"), dst.clone(), format!("{dst}_out")] {
+            let dest = dir.join(format!("{name}.ttpack"));
+            if dest.exists() { continue; }
+            let url = format!("https://raw.githubusercontent.com/dkaraush/tinytranslate/main/models/{name}.ttpack.gz");
+            app.log.info(&format!("Downloading translation pack {name}"));
+            let out = std::process::Command::new("curl").args(["-sL", &url]).output();
+            let bytes = match out { Ok(o) if o.status.success() && o.stdout.len() > 1000 => o.stdout,
+                _ => { let _ = req.respond(Response::from_string(
+                    if fa { "دانلود مدل ترجمه ناموفق بود؛ اتصال اینترنت را بررسی کن." }
+                    else { "Downloading the translation model failed; check your internet connection." }));
+                    return; } };
+            use std::io::Read as _;
+            let mut raw = Vec::new();
+            if flate2::read::GzDecoder::new(&bytes[..]).read_to_end(&mut raw).is_err() {
+                let _ = req.respond(Response::from_string("error"));
+                return;
+            }
+            let _ = std::fs::write(&dest, raw);
+        }
+    }
+    let mut cfg = app.cfg.clone();
+    cfg.translate_to.retain(|(a, _)| a != &src);
+    if !dst.is_empty() { cfg.translate_to.push((src.clone(), dst.clone())); }
+    let _ = config::save(&cfg);
+    app.log.info(&format!("Translation for {src}: {}", if dst.is_empty() { "off" } else { &dst }));
+    let msg = if dst.is_empty() {
+        if fa { "ترجمه خاموش شد." } else { "Translation turned off." }
+    } else if fa { "مدل ترجمه نصب شد؛ از این به بعد دیکته به زبان مقصد ترجمه می‌شود." }
+    else { "Translation model installed; dictation will now be translated." };
+    let _ = req.respond(Response::from_string(msg));
+    restart_self(app);
+}
+
 fn handle_model_activate(app: &App, mut req: Request) {
     if !is_loopback(&req) {
         return error_json(req, 403, "settings are only available from this computer");
@@ -877,6 +1054,8 @@ fn handle(app: &App, req: Request) {
         (Method::Post, "/settings/model/add") => handle_model_add(app, req),
         (Method::Post, "/settings/model/delete") => handle_model_delete(app, req),
         (Method::Post, "/settings/model/activate") => handle_model_activate(app, req),
+        (Method::Get, "/settings/translate/installed") => handle_translate_installed(app, req),
+        (Method::Post, "/settings/translate/set") => handle_translate_set(app, req),
         _ => error_json(req, 404, "not found"),
     }
 }
